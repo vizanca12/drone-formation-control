@@ -1,0 +1,295 @@
+% =====================================================================
+%  2. BACKGROUND
+% =====================================================================
+\section{Background}
+\label{sec:background}
+
+This section collects the material needed to follow
+Section~\ref{sec:solution}.
+
+\subsection{Consensus on a graph}
+\label{sec:bg-consensus}
+
+Consider $N$ agents with states $x_i$. Who can hear whom is described by a
+directed graph with adjacency matrix $A=[a_{ij}]$, where $a_{ij}=1$ if agent
+$i$ receives information from agent $j$. Two matrices follow: the in-degree
+$D=\mathrm{diag}(\sum_j a_{ij})$ and the Laplacian
+\begin{equation}
+    L \;=\; D - A .
+    \label{eq:laplacian}
+\end{equation}
+
+The basic consensus law is $\dot x = -\gamma L x$. Each agent moves towards
+the average of the neighbours it listens to, and the group converges to a
+common value provided the graph contains a directed spanning tree
+\cite{olfatisaber2004consensus,ren2008distributed}. The Laplacian is the
+operator that measures disagreement: $Lx=0$ exactly when all states are
+equal.
+
+The spanning-tree condition is weaker than it may appear. A strongly
+connected graph --- one in which every agent can reach every other ---
+certainly satisfies it, but the converse does not hold: a graph may have a
+node that reaches all the others while no path returns to it, which is
+enough for consensus and is exactly the situation of a leader. This is why
+the topology used in Section~\ref{sec:sol-formation} can be purely directed
+without losing convergence.
+
+It is worth noting what $Lx$ actually contains. For a star in which every
+follower listens to agent $0$, the product expands row by row to
+\begin{equation}
+    L x \;=\; \big[\,0,\; x_1-x_0,\; x_2-x_0,\;\dots\,\big]^{\!\top},
+    \label{eq:bg-lx-error}
+\end{equation}
+that is, the stacked vector of relative errors. The Laplacian does not merely
+appear in the law: applying it \emph{is} the error computation, which is why
+the implementation never forms the individual differences explicitly.
+
+\subsection{Leader--follower consensus}
+\label{sec:bg-leader}
+
+Plain consensus converges to \emph{some} common value, decided by the
+initial conditions. To make the group follow a prescribed reference
+$\xi^{r}(t)$, one agent is given access to it. This is encoded by a diagonal
+\emph{pinning} matrix $G=\mathrm{diag}(g_1,\dots,g_N)$ with $g_i=1$ only for
+the leader \cite{ren2007multivehicle}. The law becomes
+\begin{equation}
+    u \;=\; M^{-1}\Big[-\gamma\big(L\,x + G(x-\xi^{r})\big)\Big],
+    \qquad M = D+G .
+    \label{eq:bg-leader-law}
+\end{equation}
+The matrix $M$ normalises by how many sources of information each agent has.
+Followers never see $\xi^{r}$: they reach it only through the coupling with
+their neighbours.
+
+Equation~\eqref{eq:bg-leader-law} is the basic form, and it grows in two
+steps before it is the law actually implemented in
+Section~\ref{sec:sol-law}. As written here it acts on the raw positions $x$,
+so the agents all converge to the \emph{same} point rather than to a
+formation; Section~\ref{sec:bg-formation} fixes that by replacing $x$ with a
+shifted state. And it carries no term for the speed of the reference, so it
+suits a reference that stands still; Section~\ref{sec:bg-orders} adds the
+term that lets the leader keep up with one that moves. Both changes are
+additions to \eqref{eq:bg-leader-law}, not departures from it.
+
+Two things in \eqref{eq:bg-leader-law} are worth a closer look: why the term
+in $G$ has to be there at all, and what the factor $M^{-1}$ actually does.
+
+\paragraph{Why the leader term is needed.} The Laplacian only ever sees
+\emph{differences}. Add the same constant to every agent's position and
+$Lx$ does not change at all, because each row of $L$ sums to zero --- in
+the network used later, $L$ has rows $(0,0,0)$, $(-1,1,0)$ and $(-1,0,1)$,
+and each adds up to nothing. Moving the whole group ten metres east
+therefore leaves $Lx$ exactly as it was.
+
+That is convenient and limiting at the same time. It means the law can hold
+a shape anywhere, but also that the shape is all it knows: from $L$ alone
+the group has no idea \emph{where} it is supposed to be, and any location
+satisfies it equally well. The term $G(x-\xi^{r})$ is what removes that
+freedom. It gives one agent --- the leader --- a comparison against an
+absolute position, and the group is anchored through it.
+
+\paragraph{What the inverse does.} $M = D + G$ is a diagonal matrix, and
+each entry is simply how many sources of information that agent has: its
+neighbours, plus the reference if it is the leader. Multiplying by $M^{-1}$
+divides each agent's command by that count, which turns a sum into an
+average.
+
+The reason for doing so is that an agent listening to three neighbours
+collects three correction terms and would otherwise pull three times as hard
+as an agent listening to one. The same $\gamma$ would then mean something
+different for each agent, depending on how well connected it happened to be.
+Dividing by the count makes $\gamma$ mean the same thing everywhere.
+
+For the small network used in this report the division changes nothing: the
+leader has no neighbours and one reference, each follower has one neighbour
+and no reference, so every agent has exactly one source and $M$ is the
+identity. The factor matters for larger or denser networks, and is kept in
+the equations so that they remain correct for those.
+
+\subsection{From formation keeping to consensus}
+\label{sec:bg-formation}
+
+A formation is a set of constant offsets $h_i$ from a common centre. The
+standard trick \cite{ren2008distributed} is to subtract them, defining the
+\emph{virtual state}
+\begin{equation}
+    \varepsilon_i \;=\; x_i - h_i .
+    \label{eq:bg-virtual}
+\end{equation}
+Formation keeping then becomes ordinary consensus on $\varepsilon$: the
+shape is correct exactly when all $\varepsilon_i$ agree. No new theory is
+needed, only a change of variables.
+
+If the offsets are chosen so that $\sum_i h_i = 0$, the reference coincides
+with the geometric centre of the formation, which makes commanding the
+leader and commanding the centre the same thing.
+
+
+\subsection{First and second order}
+\label{sec:bg-orders}
+
+Two vehicle models are used in this report.
+
+\paragraph{Single integrator.} The vehicle is modelled as a point that moves
+at whatever velocity it is told to move at. Its only state is position, its
+input is velocity, and the two are related by
+\begin{equation}
+    \dot x_i \;=\; u_i .
+    \label{eq:bg-single}
+\end{equation}
+There is no mass, no inertia and no attitude in this model. Commanding
+$0.2$~m/s means the vehicle travels at $0.2$~m/s from that instant, and
+stopping the command stops the vehicle. Each drone is described by three
+numbers --- its position --- and the controller writes three more, its
+velocity.
+
+This is the model the consensus literature is written for, and it is why the
+control law is a complete description of the system: the law produces a
+velocity, and the velocity of the vehicle \emph{is} that output. Nothing
+stands between the two.
+
+Written for one agent instead of in matrix form, the law of
+\citeonline{ren2007multivehicle} reads
+\begin{equation}
+    u_i \;=\; \frac{1}{|N_i| + g_i}
+    \Bigg[\;\underbrace{\sum_{j\in N_i} -\gamma\,(x_i - x_j)}_{\text{neighbours}}
+    \;+\; \underbrace{g_i\Big(\dot\xi^{r} - \gamma\,(x_i - \xi^{r})\Big)}_{\text{reference, leader only}}
+    \Bigg].
+    \label{eq:bg-single-law}
+\end{equation}
+Each piece has a plain reading. The first sum runs over the neighbours that
+agent $i$ listens to, and pulls $i$ towards each of them with a strength
+proportional to how far apart they are --- a spring per link. The second
+term exists only for the leader, since $g_i=1$ only there: it pulls the
+leader towards the reference position and adds the reference velocity
+$\dot\xi^{r}$ directly, so that the leader can keep up with a moving target
+without having to fall behind it first. The fraction in front divides by how
+many sources of information the agent has, so that the result is an average
+rather than a sum.
+
+\paragraph{How it is implemented.} The implementation evaluates
+\eqref{eq:bg-single-law} once per control step. It first subtracts the
+formation offsets from the measured positions, which turns formation keeping
+into plain consensus as in Section~\ref{sec:bg-formation}; it then applies
+the law to those shifted positions. For the three-drone team used here this
+reduces to one line per drone --- the leader chasing the reference, each
+follower chasing the leader --- written out explicitly in
+Section~\ref{sec:sol-law}. The output is a velocity in the world frame,
+which in simulation is written straight into the vehicle, exactly as
+\eqref{eq:bg-single} prescribes.
+
+\paragraph{Double integrator.} The vehicle now carries two states, position
+and velocity, and the input is an acceleration \cite{ren2008double}:
+\begin{equation}
+    \dot r_i \;=\; v_i , \qquad \dot v_i \;=\; u_i .
+    \label{eq:bg-double}
+\end{equation}
+Commanding a value no longer produces motion at that value --- it produces a
+\emph{change} of velocity. The vehicle carries inertia, keeps moving when the
+command stops, and can overshoot. Each drone is now described by six numbers
+instead of three.
+
+The consensus law of \citeonline{ren2008double} therefore needs two terms
+where the first-order law needed one,
+\begin{equation}
+    u_i \;=\; -\sum_{j} a_{ij}\Big[\,(r_i - r_j)
+    \;+\; \gamma\,(v_i - v_j)\,\Big].
+    \label{eq:bg-double-law}
+\end{equation}
+The first difference is the same spring on position as before. The second is
+what the extra state buys: neighbours exchange their \emph{velocities} as
+well as their positions, and that term acts as a damper. Without it nothing
+removes energy from the group and the formation oscillates indefinitely.
+
+The paper also makes the comparison between the two models directly. For a
+single integrator the interaction graph alone decides whether consensus is
+reached; for a double integrator it does not, since the strength of the
+velocity coupling affects convergence as well, so the graph and the gain
+must be chosen together \cite{ren2008double}.
+
+Because the law now has two terms, it also has two gains, and it is worth
+naming them before they are used. Write $k_p$ for the gain applied to the
+difference in \emph{position} and $k_v$ for the gain applied to the
+difference in \emph{velocity}. The first decides how hard a drone is pulled
+towards where it should be, and behaves like the stiffness of a spring. The
+second decides how strongly a difference in velocity is resisted, and
+behaves like a damper. Writing the error of one drone as $e$, the two gains
+give the closed loop the form
+\begin{equation}
+    \ddot e + k_v\,\dot e + k_p\,e \;=\; 0 ,
+    \label{eq:bg-second-order}
+\end{equation}
+which is the equation of a mass hanging on a spring with a damper attached
+--- the standard second-order system of control theory.
+
+How that system behaves depends on the balance between the two gains, and
+the behaviour follows from the roots of its characteristic equation
+$s^{2} + k_v s + k_p = 0$, namely
+\begin{equation}
+    s \;=\; \frac{-k_v \pm \sqrt{k_v^{2} - 4k_p}}{2} .
+    \label{eq:bg-roots}
+\end{equation}
+Everything depends on the sign of what is under the square root, and the
+usual way to write that condition is through the \emph{damping ratio}
+\begin{equation}
+    \zeta \;=\; \frac{k_v}{2\sqrt{k_p}} ,
+    \label{eq:bg-zeta}
+\end{equation}
+since $k_v^{2}-4k_p$ is negative exactly when $\zeta<1$.
+
+Three cases follow \cite{ogata2010modern}. If $\zeta<1$ the square root is
+imaginary, the roots form a complex pair, and the response oscillates: the
+system reaches the target but goes past it and swings back, the more so the
+smaller $\zeta$ is. If $\zeta>1$ the roots are real, distinct and negative,
+and there is no oscillation --- but the two roots move apart, one of them
+towards zero, and it is that slow one which then governs how long the
+response takes. If $\zeta=1$ the square root vanishes and the two roots
+coincide at $s=-\sqrt{k_p}$.
+
+That last case, called \emph{critical damping}, is the boundary between the
+other two and is the fastest approach that does not overshoot at all: any
+smaller $\zeta$ overshoots, and any larger one has a slower dominant root.
+Setting $\zeta=1$ in \eqref{eq:bg-zeta} gives $k_v = 2\sqrt{k_p}$, which is
+the relation used throughout this report.
+
+Choosing the damping is therefore a real design decision, and it is one the
+first-order law never had to make: with a single gain there is nothing to
+balance. Which values of $k_p$ and $k_v$ are actually used, and why, is
+explained in Section~\ref{sec:sol-double}. Note that this paragraph is
+standard control theory and not a result of \citeonline{ren2008double}.
+
+\subsection{Steady-state error of a proportional law}
+\label{sec:bg-residual}
+
+A fact used repeatedly in Section~\ref{sec:evaluation}. Consider one agent
+under $u=-\gamma(x-x^{r})$, tracking a reference that moves at constant
+speed $v^{r}$. In steady state the agent must also move at $v^{r}$, and the
+only source of command is the error, so
+\begin{equation}
+    \gamma\,\lVert e_{\infty}\rVert = \lVert v^{r}\rVert
+    \qquad\Longrightarrow\qquad
+    \lVert e_{\infty}\rVert = \frac{\lVert v^{r}\rVert}{\gamma} .
+    \label{eq:bg-residual}
+\end{equation}
+A zero error would command zero velocity and the agent would stand still
+while the reference moves away. The lag is structural: it exists in an ideal
+simulator with no inertia, noise or delay. Raising the gain shrinks it, and
+the feedforward term $\dot\xi^{r}$ of \eqref{eq:bg-single-law} removes it
+outright, since it supplies the required velocity without needing an error
+to generate it.
+
+\subsection{The simulator as an exact integrator}
+\label{sec:bg-mujoco}
+
+MuJoCo \cite{todorov2012mujoco} integrates rigid-body dynamics, but it also
+allows the joint velocity to be written directly, through the
+\texttt{qvel} field of the simulation state \cite{mujoco2025docs}. Doing so,
+with gravity disabled and the attitude locked, makes the simulated vehicle
+exactly the
+single integrator of Section~\ref{sec:bg-orders} --- a point mass with
+imposed velocity. This is a deliberate simplification, and it is what makes
+the experiments of Section~\ref{sec:evaluation} interpretable: the simulated
+vehicle satisfies the assumption of the theory by construction, so every
+error that is measured is attributable to the control law and to the mission,
+and not to an unmodelled actuator. Its cost is discussed in
+Section~\ref{sec:disc-limits}.

@@ -1,0 +1,515 @@
+% =====================================================================
+%  4. EVALUATION
+% =====================================================================
+\section{Evaluation}
+\label{sec:evaluation}
+
+\subsection{How the experiments were run}
+\label{sec:eval-setup}
+
+Every result in this section comes from the MuJoCo simulation described in
+Section~\ref{sec:sol-platforms}. Three drones fly a triangle with $0.70$~m
+between neighbours, at an altitude of $0.6$~m, inside a simulated cage of
+$4\times4\times2$~m. The simulation step is $0.05$~s and each run lasts $60$~s, which is one full
+lap of the square. Each run begins with a short vertical climb, after which
+the mission starts.
+
+The drones always start from scattered positions on the floor, not already
+in formation. This is deliberate: it shows that the group can build the
+formation by itself before the mission begins, which is what would happen in
+a real flight.
+
+Unless said otherwise, the gain is $\gamma=1.0$ and the reference waits
+$12$~s at each corner. The control law is used exactly as written in
+Equation~\eqref{eq:sol-law}, feedforward term included. Reported numbers are
+averages taken over the second half of each run, so that the initial climb
+and the first approach do not distort them.
+
+The results are presented in two stages. Sections~\ref{sec:eval-missions}
+to~\ref{sec:eval-rq1} deal with an \emph{empty} cage, so that whatever is
+measured there comes from the consensus law alone and nothing else.
+Section~\ref{sec:eval-obstacles} then puts two obstacles inside the cage and
+switches on the avoidance layer of Section~\ref{sec:sol-avoid}, and compares
+those runs against the empty-cage ones.
+
+The same mission was flown twice: once with the first-order law, where the
+command is a velocity, and once with the second-order law, where the command
+is an acceleration. The two are reported separately in
+Sections~\ref{sec:eval-single} and~\ref{sec:eval-double}, and then compared
+in Section~\ref{sec:eval-rq3}.
+
+\subsection{What the drones actually do}
+\label{sec:eval-missions}
+
+Figure~\ref{fig:sim-snapshots} shows the simulation at four moments of the
+same run. There are three things to look at in each frame: the three
+cross-shaped markers, which are the drones; the \emph{red} sphere, which is
+the reference, that is, where the centre of the formation is being asked to
+be; and the \emph{blue} sphere, which is where the centre of the formation
+actually is. The distance between the two spheres is the tracking error, so
+the figure shows that error directly.
+
+At $4$~s the two spheres are clearly apart: the drones have just left the
+floor and the group has not yet reached the reference. By $12$~s the blue
+sphere sits on the red one and the three drones are evenly placed around it,
+which means the triangle has been built and the group has arrived. The two
+later frames are taken after the reference has jumped to other corners, and
+the picture is the same: the spheres coincide and the triangle is intact.
+
+\begin{figure}[H]
+\centering
+\begin{subfigure}[t]{0.48\textwidth}
+  \includegraphics[width=\textwidth]{no_obstacles/no_obstacles_t04s.png}
+  \caption{$t=4$~s: the group is still on its way, so the blue sphere is
+           behind the red one}
+\end{subfigure}\hfill
+\begin{subfigure}[t]{0.48\textwidth}
+  \includegraphics[width=\textwidth]{no_obstacles/no_obstacles_t12s.png}
+  \caption{$t=12$~s: the triangle is formed and the two spheres coincide}
+\end{subfigure}
+
+\vspace{3mm}
+\begin{subfigure}[t]{0.48\textwidth}
+  \includegraphics[width=\textwidth]{no_obstacles/no_obstacles_t20s.png}
+  \caption{$t=20$~s: after the reference jumped to the next corner}
+\end{subfigure}\hfill
+\begin{subfigure}[t]{0.48\textwidth}
+  \includegraphics[width=\textwidth]{no_obstacles/no_obstacles_t36s.png}
+  \caption{$t=36$~s: later in the mission, formation still held}
+\end{subfigure}
+\caption{The simulated flight at four moments, inside the $4\times4\times2$~m
+cage. The crosses are the three drones, the red sphere is the reference and
+the blue sphere is the actual centre of the formation. The gap between the
+two spheres is the tracking error.}
+\label{fig:sim-snapshots}
+\end{figure}
+
+\subsection{The first-order test (RQ1)}
+\label{sec:eval-single}
+
+Figure~\ref{fig:traj-single} shows the whole mission seen from above, one
+panel per drone. The dashed blue line is the path the drone was asked to
+follow and the solid red line is the path it actually flew. The red dot
+marks where the drone started.
+
+Two things are worth reading here. First, the three squares are not the same
+square: each drone is asked to fly the reference \emph{shifted by its own
+place in the triangle}, which is what the offsets $H$ of
+Section~\ref{sec:sol-formation} do. Second, once the drones reach their
+squares, the red and blue lines lie on top of each other, so in this view
+the tracking looks essentially perfect. The long red line coming from the
+bottom is the initial approach from the scattered starting positions.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{no_obstacles/single_integrator/trajectory.png}
+\caption{First-order law: the mission seen from above, one panel per drone.
+Dashed blue is the commanded path, solid red is the flown path, and the dot
+is the starting position.}
+\label{fig:traj-single}
+\end{figure}
+
+That view is encouraging but it hides something, because it has no time
+axis: two lines can lie on top of each other in space while one arrives much
+later than the other. Figure~\ref{fig:drones-single} therefore shows the
+position of each drone against time, with its own reference as a dashed line
+of the same colour.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]%
+{no_obstacles/single_integrator/drones_position.png}
+\caption{First-order law: position of each drone against time, compared with
+the position it was asked to hold. The three dashed levels in each panel are
+the three formation slots.}
+\label{fig:drones-single}
+\end{figure}
+
+Now the behaviour is clear. The dashed lines form a staircase: the reference
+stays at one corner and then jumps. The solid lines leave immediately after
+each jump but need a few seconds to reach the new level, and they arrive
+before the next jump comes. The three drones move together, keeping the gaps
+between their levels, which is the formation being held. The bottom panel is
+the altitude, reached during the climb and then simply held.
+
+Figure~\ref{fig:centre-single} shows the same run as a single curve, the
+centre of the formation, which is what the tracking error is measured
+against.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]%
+{no_obstacles/single_integrator/formation_center_position.png}
+\caption{First-order law: centre of the formation against time, compared
+with the reference. Each jump of the dashed line is followed by a rise of
+the solid one.}
+\label{fig:centre-single}
+\end{figure}
+
+\subsection{The second-order test (RQ1)}
+\label{sec:eval-double}
+
+The same mission was then flown with the second-order law, where the command
+is an acceleration and each drone carries a velocity of its own.
+Figure~\ref{fig:traj-double} shows the result from above. It looks much like
+the first-order case: the drones leave their scattered starting points,
+build the triangle, and then trace their three displaced squares with the
+flown path sitting on the commanded one.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{no_obstacles/double_integrator/trajectory.png}
+\caption{Second-order law: the mission seen from above, one panel per drone.
+Same conventions as Figure~\ref{fig:traj-single}.}
+\label{fig:traj-double}
+\end{figure}
+
+The difference between the two laws appears against time, not in space.
+Figure~\ref{fig:centre-double} shows the centre of the formation for the
+second-order run. Note that this figure covers the first $60$~s, while
+Figure~\ref{fig:centre-single} covers the whole run; the shape of each rise
+is what should be compared, not the number of steps.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]%
+{no_obstacles/double_integrator/formationcenter_position.png}
+\caption{Second-order law: centre of the formation against time. Each rise
+is S-shaped, because the group has to build up speed before it can move and
+slow down again before it arrives.}
+\label{fig:centre-double}
+\end{figure}
+
+The curves have a different shape. Under the first-order law each rise
+starts steeply and then flattens as the group closes in. Under the
+second-order law each rise is S-shaped: it begins gently, steepens in the
+middle, and eases off at the end. The reason is that the command is now an
+acceleration, so the group cannot start moving instantly --- it has to build
+up speed first, and then slow down before arriving.
+
+What does \emph{not} happen is equally worth noting: the curves settle onto
+the reference without going past it and coming back. That is the effect of
+choosing the gains for critical damping, as described in
+Section~\ref{sec:sol-double}. With a weaker damping gain the group would
+overshoot each corner and oscillate around it.
+
+\subsection{Comparing the two formulations (RQ2)}
+\label{sec:eval-rq3}
+
+Both laws were run on the same mission from the same starting positions,
+with the gains matched so that they respond at the same speed
+($k_p=\gamma^2$ and $k_v=2\gamma$).
+
+Figure~\ref{fig:single-vs-double} puts the tracking error of the two runs on
+the same axes. The error is a sawtooth: each time the reference jumps to the
+next corner the error rises at once to about $0.70$~m, which is the length
+of the jump, and then falls back to nearly zero as the group crosses the
+gap. Both laws reach the corner before the next jump, so neither is falling
+behind the mission.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.85\textwidth]%
+{no_obstacles/no_obstacles_tracking_error.pdf}
+\caption{Tracking error against time for the two laws on the same mission.
+Each spike is one jump of the reference; the decay that follows is the group
+crossing to the new corner. The second-order law (orange) comes down faster,
+most visibly during the initial approach.}
+\label{fig:single-vs-double}
+\end{figure}
+
+The clearest difference is in the first fifteen seconds, while the group is
+still assembling: the second-order law reaches the reference in roughly half
+the time. After that the two behave similarly, with the second-order curve
+consistently a little ahead.
+
+Table~\ref{tab:missions} gives the numbers. Two missions are included:
+\emph{hover}, where the reference never moves, and the stepped square used
+throughout this section. Recall from Section~\ref{sec:sol-metrics} that the
+two errors answer different questions --- the shape error asks whether the
+triangle is the right triangle, and the tracking error asks whether the
+group is where it was asked to be.
+
+\begin{table}[H]
+\centering
+\begin{tabular}{llcccc}
+\toprule
+mission & control law & tracking err. & shape err. & min.\ separation & peak speed \\
+\midrule
+hover          & first order  & 0.000 m & 0.000 m & 0.700 m & 1.44 m/s \\
+               & second order & 0.000 m & 0.000 m & 0.700 m & 0.55 m/s \\
+stepped square & first order  & 0.082 m & 0.023 m & 0.518 m & 1.13 m/s \\
+               & second order & 0.101 m & 0.012 m & 0.621 m & 0.55 m/s \\
+\bottomrule
+\end{tabular}
+\caption{Results for the two missions and the two control laws. The drones
+are asked to stay $0.70$~m apart, so the last column also says how much the
+triangle is squeezed while the group moves.}
+\label{tab:missions}
+\end{table}
+
+Hover comes out exactly zero for both laws, and the drones sit exactly
+$0.700$~m apart. That is what one should expect when the reference never
+moves, and it is useful as a check that both laws settle on the formation
+they were given, with nothing left over.
+
+On the stepped square the two laws are each better at one thing, which is
+the clearest result of this comparison. The first-order law arrives closer
+on average ($0.082$~m against $0.101$~m), while the second-order law keeps
+the triangle about twice as tight ($0.012$~m against $0.023$~m) and squeezes
+the formation noticeably less while manoeuvring ($0.621$~m against
+$0.518$~m).
+
+Neither is therefore simply better than the other, and which one to prefer
+depends on what the mission needs: arriving on time, or holding the
+formation while getting there. Had a single combined error been reported,
+this would have been invisible.
+
+Both differences come from the same source: what each law commands.
+
+The first-order law commands a \emph{velocity}, so a drone can change speed
+instantly. The moment the reference jumps, every drone is already moving at
+full speed. The second-order law commands an \emph{acceleration}, so a drone
+can only change its speed gradually: it has to build speed up at the start
+of each step and shed it again before arriving. The last column shows the
+effect, with the first-order law reaching $1.13$~m/s against $0.55$~m/s.
+
+That explains the first difference. Being unable to move quickly, the
+second-order group takes longer to cross each step, so its average tracking
+error is larger.
+
+It also explains the second, once one more thing is added. Under the
+first-order law a follower is told only \emph{where} the leader is, so it
+cannot notice the leader has moved until it already has --- and by then the
+leader is at full speed, while the follower is still at zero. That gap
+between them is what deforms the triangle. Under the second-order law, the
+extra term in Equation~\eqref{eq:double-law} also tells the follower
+\emph{how fast} the leader is going, so it starts accelerating at the same
+moment the leader does. The two never separate as much, and neither one
+lurches, so the triangle keeps its shape.
+
+In short, the second-order law is slower because it cannot jump to speed,
+and tighter because nobody in the group jumps to speed.
+
+\subsection{Effect of the control gain (RQ1)}
+\label{sec:eval-rq1}
+
+The gain $\gamma$ decides how hard a drone reacts to its own error. It was
+increased step by step on the stepped square, with everything else kept
+fixed.
+
+\begin{table}[H]
+\centering
+\begin{tabular}{lccc}
+\toprule
+$\gamma$ & tracking error & shape error & peak speed \\
+\midrule
+0.5 & 0.179 m & 0.052 m & 0.57 m/s \\
+1.0 & 0.082 m & 0.023 m & 1.13 m/s \\
+2.0 & 0.039 m & 0.011 m & 2.26 m/s \\
+4.0 & 0.019 m & 0.005 m & 4.52 m/s \\
+8.0 & 0.010 m & 0.003 m & 9.03 m/s \\
+\bottomrule
+\end{tabular}
+\caption{Effect of the gain on the stepped square, first-order law.}
+\label{tab:gain}
+\end{table}
+
+Both errors behave the same way, and simply: each is roughly halved every
+time the gain is doubled, over the whole range tested. The tracking error
+falls from $0.179$~m to $0.010$~m and the shape error from $0.052$~m to
+$0.003$~m. This is the behaviour the theory predicts --- a drone closes on
+its target faster when the gain is larger --- and nothing in the simulation
+prevents it, so the gain can be raised as far as one likes and the errors
+keep shrinking.
+
+The last column is why that freedom is not real. The peak speed doubles with
+the gain, exactly as the errors halve, and reaches $9$~m/s at $\gamma=8$. In
+a cage $4$~m across that would cross the whole room in under half a second,
+and a small drone cannot fly anywhere near that fast. The gain is unbounded
+in the law, and bounded in practice by what the vehicle can do.
+
+\subsection{Flying with obstacles (RQ3)}
+\label{sec:eval-obstacles}
+
+All the runs so far were flown in an empty cage. Two obstacles of radius
+$0.15$~m were then placed at $(0.8,\,0.4)$~m and $(-0.8,\,0.4)$~m, just
+outside the square the reference travels, and the avoidance layer of
+Section~\ref{sec:sol-avoid} was switched on. The placement is deliberate:
+an obstacle sitting on the reference itself would stop the group from
+tracking at all, which would mix two effects together. Here the obstacles
+stand beside the path, where the outermost drone of the triangle passes
+close to them.
+
+The obstacles exist only in the control law. MuJoCo draws them, but gives
+them no collision geometry, so nothing physical pushes the drones away.
+
+That choice needs justifying, because it sounds like a weakness and is in
+fact what makes the test valid. Had the obstacles been solid, a drone
+reaching one would have been pushed out by the contact solver of the
+simulator, and it would then be impossible to say whether the drone went
+around because the avoidance rule worked or because the physics had thrown
+it clear. A solid obstacle hides a failure of the rule; a drawn one cannot.
+Every deviation in the figures is therefore produced by the displaced
+formation slots of Equation~\eqref{eq:sol-htotal} and by nothing else, and
+if the rule does nothing the drone flies straight through the obstacle,
+visibly.
+
+The test that follows is the \emph{clearance}: the smallest distance between
+any drone and the surface of an obstacle over the whole run. Its sign is the
+verdict. A positive clearance means every drone stayed outside every
+obstacle for the entire flight, so the rule did its job unaided. A negative
+one means a drone entered the volume the obstacle occupies --- which, on a
+physical vehicle or in a simulation with contact, would have been a
+collision. The criterion is stricter than a physical test precisely because
+nothing is there to catch the drone.
+
+\begin{figure}[H]
+\centering
+\begin{subfigure}[t]{0.49\textwidth}
+  \includegraphics[width=\textwidth]%
+  {obstacles/single_integrator/oneplot_trajectory.png}
+  \caption{first-order law}
+\end{subfigure}\hfill
+\begin{subfigure}[t]{0.49\textwidth}
+  \includegraphics[width=\textwidth]%
+  {obstacles/double_integrator/oneplot_trajectory.png}
+  \caption{second-order law}
+\end{subfigure}
+\caption{The three drones with two obstacles in the cage, all on one plot.
+Dashed lines are the commanded squares, solid lines are the flown paths. The
+obstacles sit at $x=\pm0.8$~m, $y=0.4$~m, which is where both outer drones
+swing wide of their commanded path and then come back to it.}
+\label{fig:obstacles-traj}
+\end{figure}
+
+Figure~\ref{fig:obstacles-traj} shows what happens. The commanded squares
+are the same as before, but the flown paths now bulge outwards near
+$x=\pm0.9$~m, exactly where the obstacles are, and then return to the
+commanded square once the obstacle has been passed. The drone on the left of
+the triangle swings out to about $x=-0.95$~m and the one on the right to
+about $x=+0.97$~m. The drone in the middle of the formation, which never
+comes close to either obstacle, follows its square as before.
+
+This is the behaviour the method was designed to produce: the formation
+deforms to let the drones through, and rebuilds itself afterwards, without a
+second controller fighting the first one.
+
+Figure~\ref{fig:obstacles-error} shows the tracking error of the same two
+runs, and is the direct counterpart of Figure~\ref{fig:single-vs-double} for
+an empty cage. Comparing the two figures says more than either alone.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.85\textwidth]%
+{obstacles/obstacles_tracking_error.pdf}
+\caption{Tracking error against time with two obstacles in the cage, for
+both control laws. Compare with Figure~\ref{fig:single-vs-double}, which is
+the same plot for an empty cage.}
+\label{fig:obstacles-error}
+\end{figure}
+
+The sawtooth is still there --- each jump of the reference still produces a
+spike that then decays --- but two things have changed.
+
+The error no longer returns to zero between the jumps. In the empty cage the
+curves come down to essentially nothing and wait there for the next jump;
+here they flatten out around $0.04$ to $0.09$~m instead. That residue is the
+formation sitting slightly away from where it was asked to be, because the
+slots nearest the obstacles are still displaced. It is the price of the
+detour, and it is paid continuously rather than only while passing an
+obstacle.
+
+The two laws have also become much harder to tell apart. In the empty cage
+the first-order law was visibly quicker off the mark; here the two curves
+sit almost on top of each other, and the gap between their averages narrows
+to $0.125$~m against $0.143$~m. The obstacles impose a detour on both laws
+equally, and that shared cost is large enough to mask most of the difference
+between them.
+
+\begin{table}[H]
+\centering
+\begin{tabular}{llccc}
+\toprule
+control law & obstacles & tracking err. & shape err. & clearance \\
+\midrule
+first order  & none & 0.082 m & 0.023 m & --- \\
+             & two  & 0.125 m & 0.097 m & $+0.012$ m \\
+second order & none & 0.101 m & 0.012 m & --- \\
+             & two  & 0.143 m & 0.097 m & $-0.036$ m \\
+\bottomrule
+\end{tabular}
+\caption{Effect of the obstacles on the stepped square. Clearance is the
+smallest distance between any drone and the surface of an obstacle over the
+whole run; a negative value means a drone went inside the obstacle radius.}
+\label{tab:avoid}
+\end{table}
+
+Table~\ref{tab:avoid} gives the numbers. Two things stand out.
+
+First, the obstacles cost far more in shape than in tracking. The tracking
+error rises by about $0.04$~m for both laws, while the shape error grows by
+a factor of four for the first-order law and by eight for the second-order
+one. That is the intended split: the group keeps following its trajectory,
+and it is the triangle that gives way to let the drones past.
+
+Second, and much less comfortably, the margins are small. The first-order
+law passes within $0.012$~m of an obstacle surface --- just over a
+centimetre --- and the second-order law does not clear at all: one drone
+ends up $0.036$~m inside the obstacle radius.
+
+It is worth being precise about what fails there, because it is not the
+avoidance rule. At the closest moment the displaced slot of
+Equation~\eqref{eq:sol-htotal} is comfortably clear of the obstacle, and the
+displacement $\Delta H$ has reached $0.384$~m, its largest possible value for
+these settings. The rule computes the deviation correctly. The problem is
+that the drone is roughly $0.2$~m \emph{behind} its own slot when it matters,
+and that gap is what puts it too close.
+
+Avoidance works by moving the slot, so it only protects a drone that can
+reach the slot in time. Anything that slows a drone down --- the inertia of
+the second-order law here, and on a real vehicle the delay between a command
+and the velocity it produces --- widens the gap between the drone and where
+the rule wants it to be. The settings $\delta=0.30$~m and
+$r_{\det}=0.60$~m were chosen without that gap in mind, and they are simply
+too small once it exists.
+
+The fix is a matter of sizing rather than of method: a larger displacement,
+or a detection radius large enough to begin the deviation earlier, or drawn
+obstacles larger than the real ones so that the margin is built in. None of
+these was attempted, and until one is, these settings should not be trusted
+near obstacles.
+
+\subsection{Summary of the results}
+\label{sec:eval-summary}
+
+The three research questions of Section~\ref{sec:hypothesis} can now be
+answered.
+
+\paragraph{RQ1.} Both control laws build the formation from scattered
+starting positions and then keep it for the rest of the mission. With a
+fixed reference both errors are exactly zero; with a reference that jumps,
+the group leaves immediately and arrives a few seconds later, which is what
+the average tracking error mostly measures. The gain shrinks both errors
+together, halving each of them every time it is doubled, and the law imposes
+no ceiling of its own. The vehicle does: the peak speed doubles with the
+gain and reaches $9$~m/s at $\gamma=8$, which no real drone can fly, so the
+gain is bounded in practice by the hardware and not by the law.
+
+\paragraph{RQ2.} Neither formulation is better on both objectives at once.
+The first-order law arrives closer; the second-order law holds the triangle
+about twice as tight and squeezes the formation less, because its command is
+an acceleration and it therefore never changes speed abruptly. Which to
+prefer depends on whether the mission cares more about arriving or about
+staying in formation --- and reporting a single error figure would have
+hidden the choice entirely.
+
+\paragraph{RQ3.} Displacing the formation offsets does make the group fly
+around obstacles: the formation deforms to let the drones past and rebuilds
+itself afterwards, using the displaced slots alone and no second controller,
+and the cost falls almost entirely on the shape of the triangle rather than
+on the trajectory. The margins, however, are small. The first-order law
+passes within about a centimetre of an obstacle and the second-order law
+does not clear it at all, because the method can only protect a drone that
+reaches its displaced slot in time. The principle works; the settings that
+size it do not yet.

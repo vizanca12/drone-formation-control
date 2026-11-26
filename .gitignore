@@ -1,0 +1,24 @@
+__pycache__/
+*.pyc
+.venv/
+venv/
+.ruff_cache/
+
+# Outputs written next to the scripts when they run
+models/report_figures/
+models/results_integrators/
+models/*.csv
+
+# LaTeX build files
+*.aux
+*.bbl
+*.blg
+*.fdb_latexmk
+*.fls
+*.lof
+*.log
+*.out
+*.toc
+*.nav
+*.snm
+*.synctex.gz

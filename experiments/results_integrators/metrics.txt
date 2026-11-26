@@ -1,0 +1,11 @@
+SINGLE vs DOUBLE INTEGRATOR  (circle, 40s, gamma=1.0, kp=1.0, kv=2.0)
+==============================================================
+[single integrator]
+  formation (shape) error, steady state: 0.0000 m
+  formation (shape) error, peak        : 0.0000 m
+  tracking error, steady state         : 0.1008 m
+
+[double integrator]
+  formation (shape) error, steady state: 0.0000 m
+  formation (shape) error, peak        : 0.0000 m
+  tracking error, steady state         : 0.1939 m

@@ -1,0 +1,86 @@
+% =====================================================================
+%  Equations as tightly-cropped images, for pasting into Canva.
+%
+%  Build:  pdflatex canva_equations.tex
+%          pdftoppm -png -r 300 canva_equations.pdf canva_eq/eq
+%
+%  One equation per page, cropped to the ink. White background, which
+%  matches the Canva slide background.
+% =====================================================================
+\documentclass[12pt]{article}
+\usepackage[T1]{fontenc}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage[active,tightpage]{preview}
+\setlength\PreviewBorder{6pt}
+\PreviewEnvironment{equation*}
+
+\begin{document}
+\Large
+
+% 1 -- virtual state (slide 6)
+\begin{equation*}
+  \varepsilon_i \;=\; x_i - h_i
+\end{equation*}
+
+% 2 -- the control law, one line per drone (slide 7)
+\begin{equation*}
+  \begin{aligned}
+    \text{leader:}\quad     u_0 &= \dot\xi^{\,r}-\gamma\,(\varepsilon_0-\xi^{\,r})\\
+    \text{follower 1:}\quad u_1 &= -\gamma\,(\varepsilon_1-\varepsilon_0)\\
+    \text{follower 2:}\quad u_2 &= -\gamma\,(\varepsilon_2-\varepsilon_0)
+  \end{aligned}
+\end{equation*}
+
+% 2b -- the graph law and the pinned law (slides 5 and 6)
+\begin{equation*}
+  L = D - A, \qquad \dot x = -\gamma\,Lx
+\end{equation*}
+
+\begin{equation*}
+  \dot x \;=\; -\gamma\big(Lx + G\,(x-\xi^{\,r})\big)
+\end{equation*}
+
+% 3 -- the two orders side by side, per drone (slide 8)
+\begin{equation*}
+  \begin{aligned}
+    \text{first order:}\quad  u_1 &= -\gamma\,(\varepsilon_1-\varepsilon_0)\\
+    \text{second order:}\quad u_1 &= -k_p\,(\varepsilon_1-\varepsilon_0)
+                                     \;-\;k_v\,(v_1-v_0)
+  \end{aligned}
+\end{equation*}
+
+% 3b -- matched gains (slide 8)
+\begin{equation*}
+  k_p = \gamma^{2}, \qquad k_v = 2\gamma
+\end{equation*}
+
+% 4 -- displaced offsets (slide 15)
+\begin{equation*}
+  H_{\text{total}} \;=\; H + \Delta H
+\end{equation*}
+
+% 5 -- shape error (backup)
+\begin{equation*}
+  \text{shape error} \;=\;
+  \sqrt{\frac{1}{N}\sum_i \big\lVert (x_i-c)-h_i \big\rVert^{2}}
+\end{equation*}
+
+% 6 -- tracking error (backup)
+\begin{equation*}
+  \text{tracking error} \;=\; \big\lVert c_{xy}-c^{r}_{xy} \big\rVert
+\end{equation*}
+
+% 7 -- closed loop per mode (backup)
+\begin{equation*}
+  \ddot e + k_v\,\dot e + k_p\,e \;=\; 0
+\end{equation*}
+
+% 8 -- roots and damping ratio (backup)
+\begin{equation*}
+  s = \frac{-k_v \pm \sqrt{k_v^{2}-4k_p}}{2},
+  \qquad
+  \zeta = \frac{k_v}{2\sqrt{k_p}}
+\end{equation*}
+
+\end{document}

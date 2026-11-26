@@ -1,0 +1,1461 @@
+% =====================================================================
+%  PRe defence -- 20 minute presentation
+%  Compile:  pdflatex slides.tex   (twice, for the outline page numbers)
+% =====================================================================
+\documentclass[aspectratio=169, 11pt]{beamer}
+\usetheme{Boadilla}
+\usecolortheme{seahorse}
+\setbeamertemplate{navigation symbols}{}
+\setbeamertemplate{caption}{\insertcaption}
+\setbeamerfont{frametitle}{size=\large}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[english]{babel}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{amsmath}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta, positioning}
+
+\graphicspath{%
+  {../../experiments/report_figures/}%            layout of this repository
+  {../../experiments/real-flight/}%
+  {../../experiments/real-flight/frames/}%
+  {../../Algoritmos_sem_delay/report_figures/}%   layout of the working copy
+  {../../Algoritmos_sem_delay/PHASE1/}%
+  {../../Algoritmos_sem_delay/PHASE1/frames/}%
+}
+
+\title[Consensus Control for Formation Flight]
+      {Consensus-Based Control for Close Formation Flight
+       of Multi-Drone Systems}
+\author[V. C. C. Zancheta]{Vinicius Cesar Cavallaro Zancheta}
+\institute[ENSTA Paris]{Research Internship (PRe) --- ENSTA Paris, U2IS\\
+  \small Supervisor: Mario Gleirscher}
+\date{2025--2026}
+
+\begin{document}
+
+% ---------------------------------------------------------------- 1
+\begin{frame}[plain]
+  \titlepage
+\end{frame}
+
+% ---------------------------------------------------------------- 2
+\begin{frame}{Why this work exists}
+  \begin{columns}[T]
+    \begin{column}{0.55\textwidth}
+      \vspace{2mm}
+      The research group at U2IS is developing \textbf{its own control law}
+      for drone swarms.
+
+      \vspace{3mm}
+      Before a new law can be judged, there has to be something to judge it
+      \emph{against}.
+
+      \vspace{3mm}
+      \textbf{My task:} take the classical consensus laws from the
+      literature, implement them, and measure how a small group of drones
+      actually behaves under them.
+
+      \vspace{3mm}
+   
+    \end{column}
+    \begin{column}{0.45\textwidth}
+      \includegraphics[width=\textwidth]{no_obstacles/no_obstacles_t12s.png}
+      \\[1mm]
+      {\scriptsize Three drones in the simulated $4\times4\times2$~m cage.}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% ---------------------------------------------------------------- 3
+\begin{frame}{Formation flight is two jobs at once}
+  \begin{columns}[T]
+    \begin{column}{0.5\textwidth}
+      \textbf{Hold the shape}\\
+      keep the triangle together
+      \vspace{4mm}
+
+      \textbf{Follow the trajectory}\\
+      get the group where it was asked to go
+    \end{column}
+    \begin{column}{0.5\textwidth}
+      \begin{tikzpicture}[scale=0.75, every node/.style={font=\scriptsize}]
+        % good shape, wrong place
+        \draw[dashed, gray] (0,0) circle (0.08);
+        \node at (0,-0.45) {target};
+        \fill[blue!70] (1.6,0.5) circle (2pt);
+        \fill[blue!70] (1.2,-0.2) circle (2pt);
+        \fill[blue!70] (2.0,-0.2) circle (2pt);
+        \draw[blue!70] (1.6,0.5)--(1.2,-0.2)--(2.0,-0.2)--cycle;
+        \node[align=center] at (1.6,-0.95)
+             {shape \textcolor{green!50!black}{ok}\\
+              tracking \textcolor{red}{bad}};
+
+        \begin{scope}[yshift=-2.6cm]
+          \draw[dashed, gray] (0,0) circle (0.08);
+          \node at (0,-0.45) {target};
+          \fill[blue!70] (0.1,0.6) circle (2pt);
+          \fill[blue!70] (-0.6,-0.1) circle (2pt);
+          \fill[blue!70] (0.7,-0.4) circle (2pt);
+          \draw[blue!70] (0.1,0.6)--(-0.6,-0.1)--(0.7,-0.4)--cycle;
+          \node[align=center] at (1.9,0)
+               {shape \textcolor{red}{bad}\\
+                tracking \textcolor{green!50!black}{ok}};
+        \end{scope}
+      \end{tikzpicture}
+    \end{column}
+  \end{columns}
+  \vspace{1mm}
+  \begin{block}{}
+    \centering
+    The two are \textbf{measured separately} throughout.
+    A single combined error figure would hide the trade-off.
+  \end{block}
+\end{frame}
+
+% ---------------------------------------------------------------- 4
+\begin{frame}{Consensus: everybody agrees, nobody is in charge}
+  \vspace{2mm}
+  \centering
+  \begin{tikzpicture}[>={Stealth[length=2.4mm]},
+                      every node/.style={font=\small}]
+    \node[draw, circle, fill=blue!15, minimum size=1.1cm] (A) {0};
+    \node[draw, circle, fill=blue!15, minimum size=1.1cm,
+          below left=1.5cm and 1.1cm of A]  (B) {1};
+    \node[draw, circle, fill=blue!15, minimum size=1.1cm,
+          below right=1.5cm and 1.1cm of A] (C) {2};
+    \draw[->, very thick] (A) -- (B);
+    \draw[->, very thick] (A) -- (C);
+    \node[right=2.4cm of A, align=left, font=\small] {%
+      an arrow means\\ \textbf{``listens to''}};
+  \end{tikzpicture}
+
+  \vspace{4mm}
+  \begin{block}{}
+    \centering
+    Each drone sees \textbf{only its own neighbours} --- no central
+    computer, nobody sees the whole group.\\[1mm]
+    Run the rule and they all \textbf{end up on the same value}.
+  \end{block}
+
+  \vspace{1mm}
+  {\scriptsize [Olfati-Saber, Fax \& Murray, \emph{Proc.\ IEEE}, 2007]}
+\end{frame}
+
+% ---------------------------------------------------------------- 6
+\begin{frame}{But three drones on one value would collide}
+  \vspace{1mm}
+  \centering
+  \begin{tikzpicture}[scale=1.15, >={Stealth[length=2.4mm]},
+                      every node/.style={font=\small}]
+    % ---------------- left: plain consensus
+    \begin{scope}[xshift=-3.1cm]
+      \fill[blue!70] (-0.95,0.8) circle (2.8pt);
+      \fill[blue!70] ( 0.95,0.8) circle (2.8pt);
+      \fill[blue!70] ( 0.0,-0.95) circle (2.8pt);
+      \draw[->, gray!75] (-0.95,0.8)  -- (-0.28,0.24);
+      \draw[->, gray!75] ( 0.95,0.8)  -- ( 0.28,0.24);
+      \draw[->, gray!75] ( 0.0,-0.95) -- ( 0.0,-0.28);
+      \fill[red!75] (0,0) circle (4pt);
+      \node at (0,-1.7) {\textbf{plain consensus}};
+      \node[font=\scriptsize] at (0,-2.15) {one value $\Rightarrow$ one place};
+    \end{scope}
+    % ---------------- right: a formation
+    \begin{scope}[xshift=3.1cm]
+      \coordinate (a) at (0,0.95);
+      \coordinate (b) at (-0.82,-0.48);
+      \coordinate (c) at (0.82,-0.48);
+      \draw[blue!55, very thick] (a)--(b)--(c)--cycle;
+      \fill[blue!70] (a) circle (2.8pt);
+      \fill[blue!70] (b) circle (2.8pt);
+      \fill[blue!70] (c) circle (2.8pt);
+      \node at (0,-1.7) {\textbf{what I need}};
+      \node[font=\scriptsize] at (0,-2.15) {one \emph{shape}, held};
+    \end{scope}
+  \end{tikzpicture}
+
+  \vspace{4mm}
+  \begin{block}{}
+    \centering
+    So the drones must not agree on \emph{where they are}.\\
+    They have to agree on something else.
+  \end{block}
+\end{frame}
+
+% ---------------------------------------------------------------- 7
+\begin{frame}{$H$ is just the shape I want}
+  \begin{columns}[T]
+    \begin{column}{0.42\textwidth}
+      \vspace{8mm}
+      Give every drone \textbf{one fixed arrow} from a common centre.
+
+      \vspace{4mm}
+      \alert{Those three arrows \emph{are} $H$.}
+
+      \vspace{2mm}
+      Nothing more than that: $H$ is the triangle I want, written down.
+      It never changes during the flight.
+    \end{column}
+    \begin{column}{0.58\textwidth}
+      \centering
+      \vspace{2mm}
+      \begin{tikzpicture}[scale=2.0, >={Stealth[length=2.6mm]},
+                          every node/.style={font=\small}]
+        \coordinate (c)  at (0,0);
+        \coordinate (d0) at (0,1.0);
+        \coordinate (d1) at (-0.87,-0.5);
+        \coordinate (d2) at (0.87,-0.5);
+
+        \draw[blue!55, very thick] (d0)--(d1)--(d2)--cycle;
+
+        \draw[->, very thick, orange!85!black] (c)--(d0);
+        \draw[->, very thick, orange!85!black] (c)--(d1);
+        \draw[->, very thick, orange!85!black] (c)--(d2);
+
+        \node at ( 0.17, 0.58) {$h_0$};
+        \node at (-0.36,-0.09) {$h_1$};
+        \node at ( 0.36,-0.09) {$h_2$};
+
+        \fill[blue!70] (d0) circle (2.4pt);
+        \fill[blue!70] (d1) circle (2.4pt);
+        \fill[blue!70] (d2) circle (2.4pt);
+        \fill[black]   (c)  circle (1.6pt);
+        \node[font=\scriptsize] at (-0.42,0.30) {centre};
+      \end{tikzpicture}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{So let each drone subtract its own arrow}
+  \vspace{3mm}
+  \centering
+  \[ \varepsilon_i \;=\; x_i \;-\; h_i \]
+
+  \vspace{2mm}
+  \begin{block}{}
+    \centering
+    Read it backwards: a drone sits at $\varepsilon_i$ \emph{plus its own
+    arrow}.\\[1mm]
+    So $\varepsilon_i$ is \textbf{where that drone thinks the centre is}.
+  \end{block}
+
+  \vspace{4mm}
+  \begin{columns}[T]
+    \begin{column}{0.5\textwidth}
+      \centering
+      \textbf{They agree on the centre}\\[1mm]
+      {\small all arrows start from the same point}\\[1mm]
+      \alert{$\Rightarrow$ the triangle closes}
+    \end{column}
+    \begin{column}{0.5\textwidth}
+      \centering
+      \textbf{They disagree}\\[1mm]
+      {\small each one built around a different centre}\\[1mm]
+      \alert{$\Rightarrow$ the triangle is deformed}
+    \end{column}
+  \end{columns}
+
+  \vspace{4mm}
+  \centering
+  {\small ``Hold the formation'' has become ``agree on one value''
+   --- \textbf{ordinary consensus, no new theory}.}
+\end{frame}
+
+\begin{frame}{And one drone has to know where to go}
+  \begin{columns}[T]
+    \begin{column}{0.5\textwidth}
+      \vspace{4mm}
+      They now agree --- but on a value their \textbf{starting positions}
+      chose. Nobody picked it, and the group never goes anywhere.
+
+      \vspace{4mm}
+      Fix: give \textbf{one} drone the reference. That drone is the
+      \textbf{leader}.
+
+      \vspace{4mm}
+      \alert{One arrow is the whole difference.}
+
+      \vspace{4mm}
+      {\small The followers never see the reference at all. They reach it
+       through the leader.}
+    \end{column}
+    \begin{column}{0.5\textwidth}
+      \centering
+      \vspace{4mm}
+      \begin{tikzpicture}[>={Stealth[length=2.4mm]},
+                          every node/.style={font=\small}]
+        \node[draw, circle, fill=orange!30, minimum size=1.1cm] (A) {0};
+        \node[draw, circle, fill=blue!15, minimum size=1.1cm,
+              below left=1.5cm and 1.0cm of A]  (B) {1};
+        \node[draw, circle, fill=blue!15, minimum size=1.1cm,
+              below right=1.5cm and 1.0cm of A] (C) {2};
+        \node[above=1.0cm of A, font=\small] (R) {reference};
+        \draw[->, very thick, red!75!black] (R) -- (A);
+        \draw[->, very thick] (A) -- (B);
+        \draw[->, very thick] (A) -- (C);
+      \end{tikzpicture}
+      \\[4mm]
+      {\scriptsize Remove either black arrow and a follower is\\
+       cut off completely --- the smallest network that works.}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% ---------------------------------------------------------------- 7
+\begin{frame}{Measuring the law, and nothing but the law}
+  \vspace{3mm}
+  Everything that could take credit for the result is removed:
+
+  \vspace{5mm}
+  \begin{itemize}\setlength\itemsep{5mm}
+    \item \textbf{the vehicle is ideal} --- a point mass that moves at
+          exactly the commanded velocity, which is the model the consensus
+          theory is written for
+    \item \textbf{the information is ideal} --- exact positions, no sensor
+          noise
+    \item \textbf{the link is ideal} --- no communication delay
+  \end{itemize}
+
+  \vspace{6mm}
+  \begin{block}{}
+    \centering
+    What is measured then belongs to the \textbf{control law} --- not to a
+    motor, a sensor, or a radio.
+  \end{block}
+\end{frame}
+
+% ---------------------------------------------------------------- 9
+\begin{frame}{The mission: a square in steps}
+  \begin{columns}[T]
+    \begin{column}{0.55\textwidth}
+      \vspace{2mm}
+      The reference does \textbf{not} slide along the sides. It sits at one
+      corner for $12$~s, then \textbf{jumps} to the next.
+
+      \vspace{3mm}
+      Why steps, and not a smooth path?
+      \begin{itemize}\setlength\itemsep{2mm}
+        \item a smooth path settles into a \textbf{constant lag} --- after
+              that, nothing is being tested
+        \item a jump forces the group to \textbf{cross $0.70$~m from rest},
+              which is where the errors, the speeds and the deformation all
+              peak
+        \item chosen with the supervisor: a \textbf{step} is the standard
+              input for measuring \textbf{overshoot} on the real drones
+      \end{itemize}
+      \vspace{1mm}
+      {\scriptsize Same average speed either way --- but $0.058$~m/s
+       sliding against a $1.13$~m/s peak.}
+    \end{column}
+    \begin{column}{0.45\textwidth}
+      \centering
+      \begin{tikzpicture}[scale=1.5, every node/.style={font=\scriptsize}]
+        \draw[gray!40] (0,0) rectangle (1.6,1.6);
+        \foreach \p/\n in {0/0,1/1,2/2,3/3} {}
+        \fill[red] (0,0) circle (1.4pt) node[below left] {1};
+        \fill[red] (1.6,0) circle (1.4pt) node[below right] {2};
+        \fill[red] (1.6,1.6) circle (1.4pt) node[above right] {3};
+        \fill[red] (0,1.6) circle (1.4pt) node[above left] {4};
+        \draw[->, red, thick, dashed] (0.1,0) -- (1.5,0);
+        \draw[->, red, thick, dashed] (1.6,0.1) -- (1.6,1.5);
+        \draw[->, red, thick, dashed] (1.5,1.6) -- (0.1,1.6);
+        \draw[->, red, thick, dashed] (0,1.5) -- (0,0.1);
+        \node at (0.8,0.8) {$0.70$~m};
+      \end{tikzpicture}
+      \\[3mm]
+      {\scriptsize The reference takes only four values per lap.}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% ---------------------------------------------------------------- 9
+% ======================= PART 1 : FIRST ORDER =======================
+\begin{frame}[plain]
+  \vfill \centering
+  {\Large Part 1 --- First order}\\[3mm]
+  {\large the command \emph{is} the velocity}
+  \vfill
+\end{frame}
+
+\begin{frame}{First order: the law, one line per drone}
+  \begin{columns}[T]
+    \begin{column}{0.55\textwidth}
+      \vspace{3mm}
+      The drone obeys $\dot x = u$: whatever velocity I command, it flies.
+
+      \vspace{4mm}
+      \begin{align*}
+        \text{leader:}\quad      u_0 &= -\gamma\,(\varepsilon_0-\xi^{r})\\[0.5mm]
+        \text{follower 1:}\quad  u_1 &= -\gamma\,(\varepsilon_1-\varepsilon_0)\\[0.5mm]
+        \text{follower 2:}\quad  u_2 &= -\gamma\,(\varepsilon_2-\varepsilon_0)
+      \end{align*}
+
+      \vspace{2mm}
+      \alert{One subtraction each. That is the whole controller.}
+    \end{column}
+    \begin{column}{0.45\textwidth}
+      \vspace{4mm}
+      \begin{tabular}{@{}ll@{}}
+        \toprule
+        the command is a & \textbf{velocity} \\
+        state per drone  & 3 numbers \\
+        neighbours send  & position \\
+        gains            & one, $\gamma$ \\
+        \bottomrule
+      \end{tabular}
+
+      \vspace{5mm}
+      {\small A drone that reaches the commanded velocity \textbf{instantly}
+       --- no mass, no inertia. This is the model the consensus theory is
+       written for.}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{It works: the group builds and keeps the formation}
+  \begin{columns}[c]
+    \begin{column}{0.48\textwidth}
+      \centering
+      \includegraphics[width=\textwidth]{no_obstacles/no_obstacles_t04s.png}
+      \\[1mm] {\small $t=4$~s --- still on its way}
+    \end{column}
+    \begin{column}{0.48\textwidth}
+      \centering
+      \includegraphics[width=\textwidth]{no_obstacles/no_obstacles_t12s.png}
+      \\[1mm] {\small $t=12$~s --- arrived, and stays}
+    \end{column}
+  \end{columns}
+  \vspace{3mm}
+  \centering
+  \small
+  \textcolor{red}{\textbf{Red}} = the \textbf{commanded} centre
+  \quad$\cdot$\quad
+  \textcolor{blue}{\textbf{Blue}} = the \textbf{actual} centre, i.e.\ the
+  average of the three drones
+  \\[1mm]
+  Neither is a drone --- they are markers. The gap between them
+  \emph{is} the tracking error.
+\end{frame}
+
+% --------------------------------------------------------------- 10
+\begin{frame}{Seen from above, tracking looks perfect}
+  \centering
+  \includegraphics[width=0.92\textwidth]%
+  {no_obstacles/single_integrator/trajectory.png}
+
+  \vspace{2mm}
+  \small
+  One panel per drone. The \textbf{dot} is the start on the floor, the
+  \textbf{curve} the one-time climb into formation. Then all three fly the
+  \textbf{same square}, offset by their place in the triangle.
+  \\[1mm]
+  The dashed line is where each drone \emph{should} be --- but
+  \alert{only the leader is ever told it}. The followers reach their slots
+  through the leader alone.
+\end{frame}
+
+% --------------------------------------------------------------- 11
+\begin{frame}{\ldots but that view has no time axis}
+  \centering
+  \includegraphics[width=0.86\textwidth]%
+  {no_obstacles/single_integrator/formation_center_position.png}
+
+  \vspace{1mm}
+  \small
+  The reference (dashed) \textbf{jumps}. The group leaves at once but needs
+  a few seconds to arrive --- and arrives before the next jump.
+  \alert{Two lines can overlap in space while one arrives much later.}
+\end{frame}
+
+% --------------------------------------------------------------- 12
+\begin{frame}{First order: the numbers}
+  \begin{columns}[T]
+    \begin{column}{0.45\textwidth}
+      \vspace{4mm}
+      \centering
+      \begin{tabular}{@{}lc@{}}
+        \toprule
+        tracking error   & $0.082$~m \\
+        shape error      & $0.023$~m \\
+        min.\ separation & $0.518$~m \\
+        \bottomrule
+      \end{tabular}
+      \\[3mm]
+      {\scriptsize $\gamma=1$, commanded spacing $0.700$~m.\\
+       Errors are means over the second half.}
+    \end{column}
+    \begin{column}{0.55\textwidth}
+      \vspace{3mm}
+      The centre sits about \textbf{8~cm} from where it was told to be.
+
+      \vspace{3mm}
+      Each drone is about \textbf{2~cm} from its own place in the triangle
+      --- the shape is held far more tightly than the trajectory is
+      followed.
+
+      \vspace{3mm}
+      During the jumps the formation \textbf{squeezes}: the closest two
+      drones come within $0.518$~m of each other, against the $0.700$~m
+      commanded.
+
+      \vspace{3mm}
+      \alert{The leader reacts first; the followers only see it move
+      afterwards.}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% ====================== PART 2 : SECOND ORDER =======================
+\begin{frame}[plain]
+  \vfill \centering
+  {\Large Part 2 --- Second order}\\[3mm]
+  {\large the command is an \emph{acceleration}}
+  \vfill
+\end{frame}
+
+\begin{frame}{Why a second law at all?}
+  \vspace{4mm}
+  Everything so far assumes a drone reaches the commanded velocity
+  \textbf{instantly}.
+
+  \vspace{5mm}
+  A real drone has \textbf{mass}. Ask it for one metre per second and it
+  takes time to get there --- and time to stop again.
+
+  \vspace{5mm}
+  So the second formulation commands an \textbf{acceleration} instead of a
+  velocity, which is a step closer to how a vehicle actually behaves.
+
+  \vspace{6mm}
+  \begin{block}{}
+    \centering
+    The question this work asks: \textbf{what does that change cost, and
+    what does it buy?}
+  \end{block}
+\end{frame}
+
+\begin{frame}{Second order: the law, one line per drone}
+  \begin{columns}[T]
+    \begin{column}{0.58\textwidth}
+      \vspace{3mm}
+      The drone now obeys $\ddot x = u$.
+      \vspace{-1mm}
+      \begin{align*}
+        u_0 &= -k_p\,(\varepsilon_0-\xi^{r}) - k_v\,(v_0-\dot\xi^{\,r})\\[0.5mm]
+        u_1 &= -k_p\,(\varepsilon_1-\varepsilon_0) - k_v\,(v_1-v_0)\\[0.5mm]
+        u_2 &= -k_p\,(\varepsilon_2-\varepsilon_0) - k_v\,(v_2-v_0)
+      \end{align*}
+      \vspace{-3mm}
+
+      \alert{Close the gap to the drone you follow --- and match its speed
+      while you do it.}
+
+      \vspace{2mm}
+      {\small The first term is exactly the first-order law. The second one
+       is new, and it is what stops the group overshooting.}
+    \end{column}
+    \begin{column}{0.42\textwidth}
+      \vspace{4mm}
+      \begin{tabular}{@{}ll@{}}
+        \toprule
+        the command is an & \textbf{acceleration} \\
+        state per drone   & 6 numbers \\
+        neighbours send   & position \emph{and} \\
+                          & velocity \\
+        gains             & two, $k_p$ and $k_v$ \\
+        \bottomrule
+      \end{tabular}
+
+      \vspace{5mm}
+      {\small More to exchange, and a second gain that has to be chosen
+       correctly or the formation oscillates.}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Making the two comparable}
+  \small
+  \vspace{1mm}
+  If I could pick $k_p$ and $k_v$ freely, any difference between the two
+  laws might just mean that I had \textbf{tuned one of them better}. So the
+  gains are not free --- they are fixed by two requirements.
+
+  \vspace{3mm}
+  \textbf{1. It must not overshoot.} A second-order system swings past its
+  target unless the damping is strong enough. The exact boundary is
+  $k_v = 2\sqrt{k_p}$: \emph{critical damping}, the fastest response that
+  never overshoots.
+
+  \vspace{2mm}
+  \textbf{2. It must be as fast as the first-order law.} That law converges
+  at a rate set by $\gamma$. Choosing $k_p = \gamma^{2}$ makes
+  $\sqrt{k_p} = \gamma$ --- and requirement 1 then forces $k_v = 2\gamma$.
+
+  \vspace{3mm}
+  \begin{block}{}
+    \centering
+    \[ k_p = \gamma^{2}, \qquad k_v = 2\gamma \]
+    \vspace{-3mm}
+    Both roots land at $-\gamma$: \textbf{exactly where the first-order
+    law's single root already sits.}
+  \end{block}
+
+  \vspace{2mm}
+  \centering
+  \alert{Same $\gamma$, same response time --- so any difference I measure
+  afterwards is the \emph{dynamics}, not the tuning.}
+\end{frame}
+
+\begin{frame}{Second order: the same mission}
+  \centering
+  \includegraphics[width=0.80\textwidth]%
+  {no_obstacles/double_integrator/formation_center_position.png}
+
+  \vspace{1mm}
+  \small
+  The group no longer leaves at once. It \textbf{builds up speed, then sheds
+  it} --- and still arrives before the next jump.
+\end{frame}
+
+\begin{frame}{Second order: the numbers}
+  \begin{columns}[T]
+    \begin{column}{0.45\textwidth}
+      \vspace{4mm}
+      \centering
+      \begin{tabular}{@{}lc@{}}
+        \toprule
+        tracking error   & $0.101$~m \\
+        shape error      & $0.012$~m \\
+        min.\ separation & $0.621$~m \\
+        \bottomrule
+      \end{tabular}
+      \\[3mm]
+      {\scriptsize $\gamma=1$, so $k_p=1$ and $k_v=2$.\\
+       Same mission, same run length.}
+    \end{column}
+    \begin{column}{0.55\textwidth}
+      \vspace{3mm}
+      The centre sits about \textbf{10~cm} from where it was told to be.
+
+      \vspace{3mm}
+      Each drone is about \textbf{1~cm} from its own place in the triangle.
+
+      \vspace{3mm}
+      And the formation squeezes \textbf{less}: the closest two drones stay
+      $0.621$~m apart, against $0.518$~m before.
+
+      \vspace{4mm}
+      \alert{The followers now receive the leader's velocity as well}, so
+      they start moving at the same moment it does --- instead of only
+      after it has already left.
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% ==================== PART 3 : THE TWO COMPARED =====================
+\begin{frame}[plain]
+  \vfill \centering
+  {\Large Part 3 --- The two compared}
+  \vfill
+\end{frame}
+
+\begin{frame}{The two laws on the same axes}
+  \centering
+  \includegraphics[width=0.62\textwidth]{no_obstacles_tracking_error.pdf}
+
+  \vspace{1mm}
+  \small
+  Every corner jump throws the error straight to \textbf{$0.70$~m} --- the
+  size of the jump --- and both laws bring it back to nearly zero before
+  the next one.
+  \vspace{1mm}
+  \begin{block}{}
+    \centering
+    \small
+    The first order settles slightly closer. But this is only \textbf{one}
+    of the two errors --- and the \emph{shape} error, where the second
+    order is twice as good, is nowhere in this picture.
+  \end{block}
+\end{frame}
+
+% --------------------------------------------------------------- 13
+\begin{frame}{Neither law wins on both counts}
+  \begin{columns}[T]
+    \begin{column}{0.52\textwidth}
+      \centering
+      \small
+      \begin{tabular}{lcc}
+        \toprule
+         & first order & second order \\
+        \midrule
+        tracking error   & \textbf{0.082 m} & 0.101 m \\
+        shape error      & 0.023 m & \textbf{0.012 m} \\
+        min.\ separation & 0.518 m & \textbf{0.621 m} \\
+        peak speed       & 1.13 m/s & 0.55 m/s \\
+        \bottomrule
+      \end{tabular}
+      \vspace{2mm}
+      \\ {\scriptsize Matched gains: $\gamma=1$, so $k_p=1$ and $k_v=2$.\\
+       Commanded spacing $0.700$~m; same mission, same run length.}
+    \end{column}
+    \begin{column}{0.48\textwidth}
+      \vspace{1mm}
+      First order \textbf{arrives closer}.
+
+      \vspace{2mm}
+      Second order \textbf{holds the triangle twice as tight} and squeezes
+      it less.
+
+      \vspace{3mm}
+      \textbf{One cause, two effects:} the second-order command is an
+      \emph{acceleration}, so a drone must build up speed and shed it
+      again. It arrives later for exactly the reason it holds its shape
+      better --- nobody in the group changes speed abruptly.
+
+      \vspace{2mm}
+      \alert{A single error figure would have hidden this entirely.}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% --------------------------------------------------------------- 14
+\begin{frame}{What the gain $\gamma$ buys, and what it costs}
+  \begin{columns}[T]
+    \begin{column}{0.52\textwidth}
+      \vspace{1mm}
+      \centering
+      \small
+      \begin{tabular}{lcc}
+        \toprule
+        $\gamma$ & tracking error & shape error \\
+        \midrule
+        0.5 & 0.179 m & 0.052 m \\
+        1.0 & 0.082 m & 0.023 m \\
+        2.0 & 0.039 m & 0.011 m \\
+        4.0 & 0.019 m & 0.005 m \\
+        8.0 & 0.010 m & 0.003 m \\
+        \bottomrule
+      \end{tabular}
+      \\[3mm]
+      {\scriptsize Errors are \textbf{means over the second half} of each run,
+       so the take-off and the first approach are excluded.}
+    \end{column}
+    \begin{column}{0.48\textwidth}
+      \vspace{2mm}
+      Both errors are \textbf{halved every time the gain doubles}, over the
+      whole range tested. The law imposes \textbf{no ceiling} of its own.
+
+      \vspace{4mm}
+      The speed it commands is simply
+      \vspace{-1mm}
+      \[ \gamma \;\times\; \text{distance to the target} \]
+
+      \vspace{-2mm}
+      A corner jump puts the target $0.70$~m away:
+      \vspace{1mm}
+      \begin{center}
+        \begin{tabular}{rcl}
+          $\gamma=1$ & $\rightarrow$ & $0.7$~m/s \\[0.5mm]
+          $\gamma=8$ & $\rightarrow$ & \alert{$5.6$~m/s}
+        \end{tabular}
+      \end{center}
+      \vspace{1mm}
+      A Tello does about $0.5$~m/s.
+
+      \vspace{3mm}
+      \textbf{The gain is bounded by the hardware, not by the law.}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Avoidance without a second controller}
+  \begin{columns}[T]
+    \begin{column}{0.48\textwidth}
+      \vspace{1mm}
+      The usual approach adds a \textbf{second controller} that pushes the
+      drone away --- two controllers that can fight.
+
+      \vspace{2mm}
+      Here the obstacle moves the \textbf{target} instead:
+      \vspace{-1mm}
+      \[ H_{\text{total}} = H + \Delta H \]
+      \vspace{-3mm}
+
+      \alert{No extra control term.}
+
+      \vspace{3mm}
+      {\scriptsize Two limits specific to these runs:
+       \begin{itemize}\setlength\itemsep{0.5mm}
+         \item positions \textbf{known in advance} --- no sensor on board
+         \item obstacles are drawn, \textbf{not solid} --- nothing in the
+               simulator catches a drone
+       \end{itemize}}
+    \end{column}
+    \begin{column}{0.52\textwidth}
+      \centering
+      \includegraphics[width=\textwidth]%
+      {obstacles/single_integrator/oneplot_trajectory.png}
+      \\[1mm]
+      {\scriptsize Obstacles at $x=\pm0.8$~m: the outer drones swing wide
+       and come back.}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% ------------------------------------------------------- 15b (OPTIONAL)
+%  Demo cue slide. Uncomment ONLY if the screen recording is prepared.
+%  Keep the video OUTSIDE the PDF: leave it open in a media player and
+%  alt-tab to it. Embedded video needs Adobe Reader and fails often.
+%
+% \begin{frame}[plain]
+%   \vfill
+%   \centering
+%   {\Large Demonstration}\\[3mm]
+%   {\large first-order law, two obstacles}\\[8mm]
+%   {\small the formation deforms to pass, then rebuilds itself}
+%   \vfill
+% \end{frame}
+
+% --------------------------------------------------------------- 15
+\begin{frame}{What the avoidance costs}
+  \centering
+  \includegraphics[width=0.55\textwidth]{obstacles_tracking_error.pdf}
+
+  \vspace{0mm}
+  \centering
+  \small
+  \begin{tabular}{@{}lcc@{}}
+    \toprule
+    tracking error & without obstacles & with two obstacles \\
+    \midrule
+    first order  & $0.082$~m & $0.125$~m \\
+    second order & $0.101$~m & $0.143$~m \\
+    \bottomrule
+  \end{tabular}
+
+  \vspace{2mm}
+  \begin{block}{}
+    \centering
+    \small
+    Avoidance is \textbf{not free}: about four extra centimetres of
+    tracking on both laws.
+  \end{block}
+\end{frame}
+
+\begin{frame}{It works, but the margins are thin}
+  \begin{columns}[T]
+    \begin{column}{0.5\textwidth}
+      \centering
+      \small
+      \begin{tabular}{llc}
+        \toprule
+        law & obstacles & clearance \\
+        \midrule
+        first order  & none & --- \\
+                     & two  & $+0.012$ m \\
+        second order & none & --- \\
+                     & two  & \alert{$-0.036$ m} \\
+        \bottomrule
+      \end{tabular}
+      \vspace{3mm}
+      \\[1mm]
+      {\scriptsize Clearance = smallest distance from any drone to an
+       obstacle surface. Its \emph{sign} is the verdict.}
+    \end{column}
+    \begin{column}{0.5\textwidth}
+      \vspace{1mm}
+      The formation \textbf{deforms to let the drones past and rebuilds
+      itself} afterwards --- at the cost in tracking just shown.
+
+      \vspace{3mm}
+      But the second-order law \textbf{does not clear the obstacle}.
+
+      \vspace{2mm}
+      \textbf{Why:} the displaced target was computed correctly and sits
+      $0.10$~m clear. The drone is $0.22$~m \emph{behind} it --- an
+      inertial drone reaches its new target too late.
+
+      \vspace{2mm}
+      \alert{The principle works; the settings that size it do not yet.}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% --------------------------------------------------------------- 16
+\begin{frame}{What this gives the laboratory}
+  \begin{block}{A measured baseline}
+    Numbers the group's own law can now be compared against, on a common
+    implementation and a common mission.
+  \end{block}
+  \begin{block}{A method, not just numbers}
+    Report \textbf{two errors, not one}. Shape and tracking respond
+    differently to every design choice --- gain, order of the dynamics,
+    obstacles --- and a combined figure hides which one a new law improves.
+  \end{block}
+  \begin{block}{Reusable software}
+    One control law, two orders, driving either the simulator or real
+    drones through the same interface.
+  \end{block}
+\end{frame}
+
+% --------------------------------------------------------------- 17
+\begin{frame}{Limitations and next steps}
+  \begin{columns}[T]
+    \begin{column}{0.5\textwidth}
+      \textbf{What limits these results}
+      \begin{itemize}
+        \item the simulated drone is a \textbf{point mass} that follows the
+              commanded velocity exactly
+        \item that is what makes every error attributable to the control
+              law --- and what stops the results predicting anything
+              attitude-dependent
+        \item three drones, one fixed network
+        \item two static obstacles only
+      \end{itemize}
+    \end{column}
+    \begin{column}{0.5\textwidth}
+      \textbf{What comes next}
+      \begin{itemize}
+        \item give the simulated drone the \textbf{real Tello dynamics}
+        \item size the avoidance against the delay a drone needs to reach
+              its displaced target
+        \item put \textbf{communication delay} back into the loop
+        \item fly the same missions on the \textbf{real drones} and compare
+      \end{itemize}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% --------------------------------------------------------------- 18
+\begin{frame}{Towards real flight: one drone, first evidence}
+  \begin{columns}[c]
+    \begin{column}{0.33\textwidth}
+      \includegraphics[width=\textwidth]{flight_t8s.jpg}
+    \end{column}
+    \begin{column}{0.33\textwidth}
+      \includegraphics[width=\textwidth]{flight_t36s.jpg}
+    \end{column}
+    \begin{column}{0.33\textwidth}
+      \includegraphics[width=\textwidth]{flight_t50s.jpg}
+    \end{column}
+  \end{columns}
+  \vspace{2mm}
+  \begin{columns}[T]
+    \begin{column}{0.55\textwidth}
+      \small
+      The same control law was flown on a \textbf{real Tello}, with
+      motion capture closing the loop --- \textbf{one drone only, acting as
+      the leader}, and \textbf{no obstacles}.
+    \end{column}
+    \begin{column}{0.45\textwidth}
+      \small
+      It takes off, reaches the commanded corners and holds them: the
+      command chain works end to end.
+
+      \vspace{2mm}
+      \alert{Feasibility, not yet a result} --- a full formation on real
+      drones needs more flight time than this internship allowed.
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% --------------------------------------------------------------- 19
+\begin{frame}[plain]
+  \vfill
+  \centering
+  {\Large Thank you}\\[4mm]
+  {\large Questions?}\\[8mm]
+  \small
+  Vinicius Cesar Cavallaro Zancheta \\
+  ENSTA Paris --- U2IS \\
+  Supervisor: Mario Gleirscher
+  \vfill
+\end{frame}
+
+% =====================================================================
+%  BACKUP SLIDES -- for the discussion
+% =====================================================================
+\appendix
+
+\begin{frame}[plain]
+  \vfill \centering {\Large Backup slides} \vfill
+\end{frame}
+
+% ===================== derivations =====================
+
+\begin{frame}{Derivation --- the matrix form \emph{is} the three lines}
+  \footnotesize
+  Drones 1 and 2 each listen to drone 0; only drone 0 is given the reference.
+  Row $i$ of $A$ marks who drone $i$ listens to; $D$ counts them.
+  \vspace{-1mm}
+  \[
+    \scriptstyle
+    A=\begin{pmatrix}0&0&0\\1&0&0\\1&0&0\end{pmatrix}
+    \quad
+    D=\begin{pmatrix}0&0&0\\0&1&0\\0&0&1\end{pmatrix}
+    \quad
+    L=D-A=\begin{pmatrix}0&0&0\\-1&1&0\\-1&0&1\end{pmatrix}
+    \quad
+    G=\begin{pmatrix}1&0&0\\0&0&0\\0&0&0\end{pmatrix}
+  \]
+  Row $i$ of $L$ carries $+$(number of neighbours) on the diagonal and $-1$
+  at each neighbour, so multiplying \emph{is} forming the differences:
+  \vspace{-1mm}
+  \[
+    L\varepsilon=\begin{pmatrix}0\\[1mm] \varepsilon_1-\varepsilon_0\\[1mm]
+                 \varepsilon_2-\varepsilon_0\end{pmatrix}
+    \qquad
+    G(\varepsilon-\xi^{r})=\begin{pmatrix}\varepsilon_0-\xi^{r}\\[1mm]0\\[1mm]0
+                            \end{pmatrix}
+    \qquad
+    -\gamma\big(L\varepsilon+G(\varepsilon-\xi^{r})\big)
+     =\begin{pmatrix}-\gamma(\varepsilon_0-\xi^{r})\\[1mm]
+                     -\gamma(\varepsilon_1-\varepsilon_0)\\[1mm]
+                     -\gamma(\varepsilon_2-\varepsilon_0)\end{pmatrix}
+  \]
+  \vspace{-2mm}
+  \begin{block}{}
+    \centering
+    \small
+    Same law, same numbers --- the matrix form is only the three lines
+    stacked. Adding $\dot\xi^{\,r}$ to the leader's row completes it.
+  \end{block}
+\end{frame}
+
+\begin{frame}{Derivation --- the two errors are one decomposition}
+  \small
+  Error of drone $i$ against its commanded slot, with
+  $\varepsilon_i = x_i-h_i$:
+  \[
+     x_i-(\xi^{r}+h_i) \;=\; \varepsilon_i-\xi^{r}
+  \]
+  Add and subtract the mean $\bar\varepsilon$:
+  \[
+     \;=\; \underbrace{(\varepsilon_i-\bar\varepsilon)}_{\text{no index-free part}}
+      \;+\; \underbrace{(\bar\varepsilon-\xi^{r})}_{\text{same for every drone}}
+  \]
+  The offsets are balanced, $\sum_i h_i=0$, so the mean of the
+  $\varepsilon_i$ \emph{is} the actual centre:
+  \[
+     \bar\varepsilon=\tfrac1N\textstyle\sum_i (x_i-h_i)=c-\bar h=c
+  \]
+  \begin{block}{}
+    \centering
+    $\varepsilon_i-\bar\varepsilon=(x_i-c)-h_i \;\Rightarrow\;$ \textbf{shape}
+    \qquad
+    $\bar\varepsilon-\xi^{r}=c-\xi^{r} \;\Rightarrow\;$ \textbf{tracking}
+  \end{block}
+\end{frame}
+
+\begin{frame}{Derivation --- and the two are orthogonal}
+  \small
+  Square the sum of the two parts and average over the drones:
+  \[
+    \tfrac1N\sum_i\lVert\varepsilon_i-\xi^{r}\rVert^{2}
+    =\tfrac1N\sum_i\lVert\varepsilon_i-\bar\varepsilon\rVert^{2}
+     +\tfrac2N(\bar\varepsilon-\xi^{r})\!\cdot\!\sum_i(\varepsilon_i-\bar\varepsilon)
+     +\lVert\bar\varepsilon-\xi^{r}\rVert^{2}
+  \]
+  The cross term dies, because subtracting the mean always sums to zero:
+  \[
+    \sum_i(\varepsilon_i-\bar\varepsilon)=N\bar\varepsilon-N\bar\varepsilon=0
+  \]
+  \begin{block}{}
+    \centering
+    $\text{total}^{2}=\text{shape}^{2}+\text{tracking}^{2}$
+  \end{block}
+  \vspace{-1mm}
+  \centering
+  \scriptsize
+  Check --- group shifted $0.20$~m \emph{and} followers pulled in $0.15$~m each:
+  \\[1mm]
+  $\text{shape}=\sqrt{0.015}=0.122$, \quad
+  $\text{tracking}=0.200$, \quad
+  $\text{total}=\sqrt{0.055}=0.235$
+  \\[1mm]
+  $0.015+0.040=0.055$ \quad\checkmark
+\end{frame}
+
+\begin{frame}{Derivation --- why both errors go as $1/\gamma$}
+  \small
+  After a jump of size $d$ the leader's error decays as
+  $\dot e=-\gamma e$, so $e(t)=d\,e^{-\gamma t}$. Averaged over a dwell $T$:
+  \[
+     \bar e=\frac1T\int_0^{T}\! d\,e^{-\gamma t}\,dt
+           =\frac{d\,(1-e^{-\gamma T})}{\gamma T}
+           \;\xrightarrow[\;\gamma T\gg1\;]{}\;\frac{d}{\gamma T}
+  \]
+  \centering
+  \vspace{1mm}
+  \begin{tabular}{ccccc}
+    \toprule
+    $\gamma$ & tracking & $\times\,\gamma$ & shape & $\times\,\gamma$\\
+    \midrule
+    0.5 & 0.179 & 0.090 & 0.052 & 0.026 \\
+    1.0 & 0.082 & 0.082 & 0.023 & 0.023 \\
+    2.0 & 0.039 & 0.078 & 0.011 & 0.022 \\
+    4.0 & 0.019 & 0.076 & 0.005 & 0.020 \\
+    8.0 & 0.010 & 0.080 & 0.003 & 0.024 \\
+    \bottomrule
+  \end{tabular}
+  \\[2mm]
+  {\scriptsize Both products are constant $\Rightarrow$ both errors are
+   $\propto 1/\gamma$. The \emph{scaling} is predicted; the constant is not,
+   because the mission is a square with corners, not a single step.}
+\end{frame}
+
+\begin{frame}{Derivation --- why peak speed goes as $\gamma$}
+  \small
+  Peak speed is taken over the whole run and over all drones:
+  $u_{\max}=\max_t \max_i \lVert u_i(t)\rVert$, with $u=-\gamma\,\varepsilon$.
+
+  \vspace{1mm}
+  At whichever instant that maximum occurs, $\varepsilon$ there is fixed by
+  \textbf{geometry} --- how far a drone is from its slot --- and geometry
+  does not contain $\gamma$. Therefore
+  \[
+     u_{\max}=\gamma\cdot\big(\text{a distance set by the mission}\big)
+  \]
+  \centering
+  \vspace{1mm}
+  \begin{tabular}{ccc}
+    \toprule
+    $\gamma$ & peak speed [m/s] & $\div\,\gamma$ \\
+    \midrule
+    0.5 & 0.57 & 1.14 \\
+    1.0 & 1.13 & 1.13 \\
+    2.0 & 2.26 & 1.13 \\
+    4.0 & 4.52 & 1.13 \\
+    8.0 & 9.03 & 1.13 \\
+    \bottomrule
+  \end{tabular}
+  \\[2mm]
+  \alert{Exactly proportional --- the ratio is the same at every gain.}
+  \\[1mm]
+  {\scriptsize This is why the gain is bounded by the vehicle: the error can
+   be made as small as you like, but the speed bill grows in step.
+   \\[0.5mm]
+   The constant $1.13$~m matches the \emph{initial approach} --- the drones
+   start in a line on the floor, about $1.1$~m from their first slots ---
+   not a $0.70$~m corner jump.}
+\end{frame}
+
+\begin{frame}{Derivation --- the lag behind a \emph{moving} reference}
+  \small
+  Let $e=x-\xi^{r}$ with the reference travelling at constant speed $v$.
+  Without feedforward:
+  \[
+     \dot e=\dot x-v=-\gamma e-v
+     \qquad\Longrightarrow\qquad
+     \dot e=0 \;\;\text{at}\;\; \lVert e\rVert=\frac{v}{\gamma}
+  \]
+  The group never catches up: it settles a fixed distance behind.
+
+  \vspace{2mm}
+  Add the reference velocity to the command:
+  \[
+     \dot x=\dot\xi^{r}-\gamma\,(x-\xi^{r})
+     \qquad\Longrightarrow\qquad
+     \dot e=-\gamma e \;\;\longrightarrow\;\; 0
+  \]
+  \begin{block}{}
+    \centering
+    \small
+    In this work $\dot\xi^{\,r}=0$: the reference \textbf{jumps and then
+    stands still}, so the feedforward term contributes nothing to any
+    reported number.
+  \end{block}
+\end{frame}
+
+\begin{frame}{Derivation --- the avoidance displacement}
+  \small
+  A strength that is $1$ on contact and $0$ at the detection radius is built
+  by rescaling any decreasing $f$:
+  \[
+     s(d)=\frac{f(d)-f(r_{\det})}{f(0)-f(r_{\det})}
+     \;\xrightarrow[\;f(d)=e^{-d}\;]{}\;
+     s(d)=\frac{e^{-d}-e^{-r_{\det}}}{1-e^{-r_{\det}}}
+  \]
+  \centering
+  $s(0)=1$, \quad $s(r_{\det})=0$. \quad
+  {\scriptsize The recipe is standard; only the choice of $e^{-d}$ is mine.}
+
+  \vspace{2mm}
+  \raggedright
+  The slot is then pushed away from the obstacle and sideways:
+  \[
+     \Delta h=\delta\,s(d)\,\big(\hat n+k_t\,\hat n^{\perp}\big),
+     \qquad
+     \lVert\Delta h\rVert=\delta\,s(d)\sqrt{1+k_t^{2}}
+  \]
+  \centering
+  With $\delta=0.30$, $k_t=0.8$: at contact
+  $\lVert\Delta h\rVert=0.30\times1.281=\mathbf{0.384}$~m,
+  at $\arctan k_t=\mathbf{39^\circ}$ from straight-away.
+\end{frame}
+
+\begin{frame}{Derivation --- why the second-order run does not clear}
+  \small
+  A sample near the worst instant of the second-order run:
+  \begin{center}
+  \begin{tabular}{lcc}
+    \toprule
+     & position & distance to surface \\
+    \midrule
+    displaced \textbf{slot} & $(1.051,\;0.392)$ & $+0.101$~m \;\;(clear) \\
+    the \textbf{drone}      & $(0.851,\;0.300)$ & $-0.038$~m \;\;(inside) \\
+    \bottomrule
+  \end{tabular}
+  \end{center}
+  \[
+     \text{gap} = \lVert(0.851,0.300)-(1.051,0.392)\rVert
+                = \lVert(-0.200,-0.092)\rVert = \mathbf{0.220}~\text{m}
+  \]
+  \begin{block}{}
+    \centering
+    \small
+    The rule computed a slot that clears by $10$~cm. The drone was $22$~cm
+    behind it. \alert{The avoidance is correct; the vehicle is late.}
+  \end{block}
+  \vspace{-1mm}
+  {\scriptsize The two distances do not subtract exactly: the lag is a
+   vector, and only its component pointing at the obstacle eats clearance.
+   The headline $-0.036$~m is the \emph{minimum over the whole run} computed
+   by the analysis pipeline; the row above is one sample near that instant.}
+\end{frame}
+
+\begin{frame}{Backup --- how the whole thing fits together}
+  \vspace{1mm}
+  \centering
+  \begin{tikzpicture}[
+      >={Stealth[length=2.4mm]},
+      box/.style={draw, rounded corners=2pt, align=center, font=\small,
+                  minimum height=1.15cm},
+      lbl/.style={align=center, font=\scriptsize}]
+
+    \node[lbl] (ref) at (-0.3, 1.35) {mission\\ $\xi^{r}(t)$};
+    \node[lbl] (obs) at (-0.3,-1.35) {obstacle list\\ (constants)};
+
+    \node[box, fill=blue!10, minimum width=4.4cm] (law) at (3.4,0)
+         {\textbf{consensus law}\\[0.5mm]
+          $\varepsilon = x-(H+\Delta H)$\\[1mm]
+          {\scriptsize 1st order:\; $u=-\gamma\,(\text{diff.})$}\\[0.5mm]
+          {\scriptsize 2nd order:\; $a=-k_p(\text{diff.})-k_v(\text{diff.})$}\\[0.5mm]
+          {\scriptsize \phantom{2nd order:\;} then $v \mathrel{+}= a\,dt$}};
+
+    \node[box, fill=green!14, minimum width=3.0cm] (sim)  at (8.3, 1.35)
+         {\textbf{MuJoCo}\\ \texttt{qvel} $=u$};
+    \node[box, fill=orange!18, minimum width=3.0cm] (real) at (8.3,-1.35)
+         {\textbf{real Tello}\\ rc command};
+
+    \draw[->, thick] (ref) -- (law.160);
+    \draw[->, thick] (obs) -- (law.200);
+    \draw[->, thick] (law.20)  -- node[above, font=\scriptsize] {$u$} (sim);
+    \draw[->, thick] (law.340) -- node[below, font=\scriptsize] {$u$} (real);
+
+    % single feedback loop, routed underneath
+    \draw[thick, gray!65] (sim.east)  -- (11.0, 1.35);
+    \draw[thick, gray!65] (real.east) -- (11.0,-1.35);
+    \draw[thick, gray!65] (11.0, 1.35) -- (11.0,-2.7);
+    \draw[->, thick, gray!65] (11.0,-2.7)
+          -- node[below, font=\scriptsize]
+             {measured positions $x$ \;---\; simulator state, or motion capture}
+             (3.4,-2.7) -- (law.south);
+  \end{tikzpicture}
+
+  \vspace{2mm}
+  \begin{block}{}
+    \centering
+    \small
+    \textbf{Both orders share this diagram.} Both output a \emph{velocity}
+    and both read back only \emph{positions} --- the second order carries
+    its own velocity state inside the box. Only the last box changes
+    between simulation and real flight.
+  \end{block}
+\end{frame}
+
+\begin{frame}{Backup --- the two errors, term by term}
+  \small
+  \vspace{-1mm}
+  \textbf{Tracking error} --- one distance between two points:
+  \vspace{-2mm}
+  \[
+    \Big\lVert
+      \underbrace{c}_{\substack{\text{where the}\\ \text{group \emph{is}}}}
+      \;-\;
+      \underbrace{\xi^{r}}_{\substack{\text{where it was}\\ \text{told to be}}}
+    \Big\rVert
+    \qquad
+    {\scriptsize\text{$c=\tfrac1N\sum_i x_i$, the average of the drones.
+     Horizontal only.}}
+  \]
+
+  \vspace{2mm}
+  \textbf{Shape error} --- read it from the inside out:
+  \vspace{-2mm}
+  \[
+    \sqrt{\;
+      \underbrace{\tfrac{1}{N}\textstyle\sum_i}_{\substack{\text{combine the}\\ \text{three drones}}}
+      \Big\lVert
+        \underbrace{(x_i-c)}_{\substack{\text{where drone }i\text{ is,}\\ \text{seen from the centre}}}
+        \;-\;
+        \underbrace{h_i}_{\substack{\text{where it}\\ \text{should be}}}
+      \Big\rVert^{2}}
+  \]
+
+  \vspace{2mm}
+  \begin{block}{}
+    \centering
+    Measured from the \textbf{actual} centre, so moving the whole group
+    scores \textbf{zero}. Squared before averaging, so \textbf{one} badly
+    placed drone counts more than three slightly off.
+  \end{block}
+\end{frame}
+
+\begin{frame}{Backup --- where $k_v = 2\sqrt{k_p}$ comes from}
+  Per consensus mode the closed loop is
+  $\ddot e + k_v\dot e + k_p e = 0$, whose roots are
+  \[
+    s = \frac{-k_v \pm \sqrt{k_v^{2}-4k_p}}{2},
+    \qquad
+    \zeta = \frac{k_v}{2\sqrt{k_p}} .
+  \]
+  \begin{itemize}
+    \item $\zeta<1$: the square root is imaginary $\Rightarrow$ complex
+          roots $\Rightarrow$ it overshoots and swings back
+    \item $\zeta>1$: two real roots that move apart; the slow one governs,
+          so it creeps in
+    \item $\zeta=1$: the roots coincide --- \textbf{fastest approach that
+          does not overshoot}
+  \end{itemize}
+  Setting $\zeta=1$ gives $k_v=2\sqrt{k_p}$. Standard second-order control
+  theory, not a result of this work.
+
+  \vspace{2mm}
+  \begin{block}{Why this is the fair choice}
+    \centering
+    With $k_p=\gamma^{2}$, $k_v=2\gamma$:\;
+    $s=\dfrac{-2\gamma\pm\sqrt{4\gamma^{2}-4\gamma^{2}}}{2}=-\gamma$
+    \;(double).\\[1mm]
+    The first-order law $\dot x=-\gamma x$ has its root at $-\gamma$ too ---
+    \textbf{the two laws sit on the same time scale.}
+  \end{block}
+\end{frame}
+
+\begin{frame}{Backup --- why a point mass and not the real Tello?}
+  In MuJoCo the joint velocity is written directly, $\texttt{qvel}=u$, with
+  gravity off and the attitude locked. The simulated drone is then
+  \textbf{exactly} the single integrator the consensus theory is written
+  for.
+
+  \vspace{3mm}
+  \textbf{Why on purpose:} every error measured is then attributable to the
+  control law and to the mission --- never to an unmodelled motor.
+
+  \vspace{3mm}
+  \textbf{What it costs:} a real quadrotor moves sideways by \emph{tilting},
+  so its horizontal velocity comes out of an attitude loop and does not
+  appear the instant it is commanded. Nothing here predicts that.
+
+  \vspace{3mm}
+  Adding those dynamics is the first item of future work.
+\end{frame}
+
+\begin{frame}{Backup --- why no speed limit in the results}
+  The controller \emph{does} contain a safety limit on the commanded
+  velocity, and that is what a real flight uses.
+
+  \vspace{3mm}
+  It is \textbf{not part of the control law}: the law returns what it
+  computes, and a separate function applies the limit on the real-flight
+  path only. Nothing was switched off to obtain these results --- the
+  simulation never went through it.
+
+  \vspace{3mm}
+  The reason for that separation: a limited command is \textbf{cut back
+  before it reaches the drone}, so what flies is no longer what the law
+  computed, and the measurement would be of the limit rather than of the
+  law.
+
+  \vspace{3mm}
+  With the limit restored, the shape error barely moves, but the tracking
+  error stops improving beyond about $0.10$~m: the group can only cross
+  $0.70$~m so fast. \alert{That floor is the vehicle, not the law.}
+\end{frame}
+
+\begin{frame}{Backup --- how do the drones know where the obstacles are?}
+  They do not find them. \textbf{There is no sensor} --- no camera, no range
+  finder, nothing on board that looks for an obstacle.
+
+  \vspace{3mm}
+  \begin{itemize}
+    \item obstacle positions: \textbf{constants} in the configuration
+    \item drone positions: motion capture in flight, or the simulator
+    \item the distance between them: a \textbf{subtraction}
+  \end{itemize}
+
+  \vspace{2mm}
+  So the ``detection radius'' is not a sensing range but a software
+  threshold: how close a \emph{known} obstacle has to be before the rule
+  starts acting on it.
+
+  \vspace{3mm}
+  \alert{This work demonstrates the reaction, not the perception.}
+  With a real sensor only the \emph{input} would change --- the list filled
+  at each step, with noise and delay. The displacement, the virtual state
+  and the control law would be untouched.
+\end{frame}
+
+\begin{frame}{Backup --- why the obstacles have no collision geometry}
+  If the obstacles were solid, a drone reaching one would be pushed out by
+  the \textbf{contact solver of the simulator}.
+
+  \vspace{3mm}
+  It would then be impossible to say whether the drone went around because
+  the avoidance rule worked, or because the physics threw it clear.
+
+  \vspace{3mm}
+  \alert{A solid obstacle hides a failure of the rule; a drawn one cannot.}
+
+  \vspace{3mm}
+  The test is the \textbf{clearance}: the smallest distance from any drone
+  to an obstacle surface over the run. Its \emph{sign} is the verdict ---
+  and with nothing there to catch the drone, the criterion is stricter than
+  a physical test would be.
+\end{frame}
+
+\begin{frame}{Backup --- where each piece comes from}
+  \vspace{1mm}
+  \centering
+  \footnotesize
+  \begin{tabular}{@{}ll@{}}
+    \toprule
+    \textbf{piece} & \textbf{where it comes from} \\
+    \midrule
+    single-integrator law, moving reference  & Ren (2007) \\
+    double-integrator law, $k_p$ and $k_v$   & Ren (2008) \\
+    graph form $L=D-A$, pinning $G$          & Olfati-Saber \& Murray (2004, 2007) \\
+    critical damping $\zeta=1$               & Ogata (2010) --- standard theory \\
+    repulsive field behind $\Delta H$        & Khatib (1986), adapted \\
+    simulator, numerics, vehicle             & Todorov (2012), Harris (2020), Ryze \\
+    \midrule
+    implementation: one law, two orders      & \alert{this work} \\
+    acting on $H$, not adding a control term & \alert{this work} \\
+    two-error protocol, and the numbers      & \alert{this work} \\
+    \bottomrule
+  \end{tabular}
+
+  \vspace{4mm}
+  \begin{block}{}
+    \centering
+    \small
+    The control laws are \textbf{not} new, and none of this is claimed as novel.
+    What the work contributes is a \textbf{common implementation, a common
+    mission, and the measurement}.
+  \end{block}
+\end{frame}
+
+\end{document}

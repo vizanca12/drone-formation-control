@@ -1,0 +1,602 @@
+% =====================================================================
+%  3. SOLUTION
+% =====================================================================
+\section{Solution}
+\label{sec:solution}
+
+\subsection{Overview}
+\label{sec:sol-overview}
+
+The system has two parts. A \emph{control law} computes, from the measured
+positions, a command for each drone. A \emph{scene} runs that law against
+simulated vehicles in MuJoCo and records the result. The control law is
+written once and instantiated in two orders --- first and second --- which
+share the same graph and the same formation offsets, so that the comparison
+of Section~\ref{sec:eval-rq3} isolates the order of the dynamics and nothing
+else.
+
+The law is deliberately independent of the platform. Its output is a
+velocity expressed in the world frame, and nothing in it refers to the
+attitude, the actuators or the communication link of any particular vehicle,
+so the same command can be written into the simulator or sent to physical
+drones over a radio. Figure~\ref{fig:architecture} shows both branches for
+that reason. Only the simulated branch is evaluated in this report; the
+physical branch is drawn because it is what the interface was designed for,
+not because results from it are reported here.
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[
+    >={Stealth[length=2.2mm]},
+    block/.style={draw, rounded corners, minimum height=1.15cm,
+                  minimum width=3.3cm, align=center, font=\small},
+    sum/.style={draw, circle, minimum size=6.5mm, inner sep=0pt},
+    font=\small
+]
+% --- control law -----------------------------------------------------
+\node[sum]                       (sum) at (0,0) {};
+\node[block, right=1.5cm of sum] (law)          {Consensus law\\[-1pt]
+                                 {\scriptsize Eq.~\eqref{eq:sol-law} or
+                                  \eqref{eq:double-law}}};
+\coordinate[right=1.7cm of law]  (split);
+
+\draw[->] (sum) -- node[above]{$\varepsilon$} (law);
+\draw[-]  (law) -- node[above]{$u$}           (split);
+\fill     (split) circle (1.3pt);
+
+% --- the two platforms the same command can drive --------------------
+\node[block] (sim)  at ($(split)+(3.3,1.15)$)  {Simulated vehicles\\[-1pt]
+                     {\scriptsize $\dot x = u$ in MuJoCo}};
+\node[block] (real) at ($(split)+(3.3,-1.15)$) {Real drones\\[-1pt]
+                     {\scriptsize velocity command by radio}};
+
+\draw[->] (split) |- (sim);
+\draw[->] (split) |- (real);
+
+\coordinate (merge) at ($(split)+(6.1,0)$);
+\draw[-] (sim)  -| (merge);
+\draw[-] (real) -| (merge);
+
+% --- reference, leader only -----------------------------------------
+\node[above=1.35cm of law] (ref) {$\xi^{r}(t),\;v^{r}(t)$};
+\draw[->] (ref) -- node[right,pos=0.45]{\scriptsize leader only} (law);
+
+% --- formation offsets ----------------------------------------------
+\node[above=1.35cm of sum] (H) {$H$};
+\draw[->] (H) -- node[right,pos=0.55]{$-$} (sum);
+
+% --- feedback --------------------------------------------------------
+\draw[->] (merge) -- ++(0,-2.75) -| node[below,pos=0.22]
+          {\scriptsize measured positions $q$} (sum);
+\node[below left=0.5mm and 0.5mm of sum] {\scriptsize $+$};
+\end{tikzpicture}
+\caption{Structure of the system. The formation offsets are subtracted from
+the measured positions upstream of the consensus law, which therefore solves
+an ordinary consensus problem. Only the leader is connected to the
+reference; the followers reach it through the coupling in the law. The law
+produces a velocity in the world frame and is unaware of which platform
+executes it, so the same command drives the simulated vehicles or the real
+drones; only the simulated branch is evaluated in this report.}
+\label{fig:architecture}
+\end{figure}
+
+\subsection{Formation and communication graph}
+\label{sec:sol-formation}
+
+Three drones are used. The formation offsets $H$ form an equilateral
+triangle, balanced so that $\sum_i h_i = 0$:
+\begin{equation}
+    h_0 = (0,\,R,\,0), \qquad
+    h_1 = (-f,\,-R/2,\,0), \qquad
+    h_2 = (f,\,-R/2,\,0),
+    \label{eq:sol-H}
+\end{equation}
+with $f$ the half-width and $R=2f/\sqrt{3}$ the circumradius. Drone $0$ is
+the leader and sits at the front.
+
+The communication graph is a star rooted at the leader: both followers
+listen to drone $0$, and the leader listens to nobody. With the pinning
+matrix $G=\mathrm{diag}(1,0,0)$, the matrices of
+Section~\ref{sec:bg-consensus} are
+\begin{equation}
+    A=\begin{pmatrix}0&0&0\\1&0&0\\1&0&0\end{pmatrix},\quad
+    L=\begin{pmatrix}0&0&0\\-1&1&0\\-1&0&1\end{pmatrix},\quad
+    M=D+G=I .
+    \label{eq:sol-matrices}
+\end{equation}
+Each is applied identically to $x$, $y$ and $z$ through the Kronecker
+product with $I_3$.
+
+This is the smallest network that still satisfies the condition of
+Section~\ref{sec:bg-consensus}: if either link is removed, one follower is
+cut off from the group and the formation can no longer be steered.
+
+\subsection{First-order control law}
+\label{sec:sol-law}
+
+\paragraph{The law as written in the paper.}
+\citeonline{ren2007multivehicle} writes the law one agent at a time. The
+reference is treated as an extra, imaginary agent numbered $n+1$, so that
+$g_{i(n+1)}=1$ for the drone that can see the reference and $0$ for the
+others. With that convention the command of drone $i$ is
+\begin{equation}
+    u_i \;=\;
+    \underbrace{g_{i(n+1)}\,f(t,\xi^{r})}_{\text{velocity feedforward}}
+    \;-\;\underbrace{\sum_{j} g_{ij}\,k_{ij}\,(\xi_i-\xi_j)}_{\text{consensus}}
+    \;-\;\underbrace{g_{i(n+1)}\,\alpha_i\,(\xi_i-\xi^{r})}_{\text{tracking the reference}} .
+    \label{eq:sol-paper}
+\end{equation}
+The first term gives the leader the velocity of the reference directly. The
+second pulls each drone towards the neighbours it listens to. The third
+pulls the leader towards the reference position.
+
+\paragraph{The same law in matrix form.} Written for all three drones at
+once, and applied to the virtual state $\varepsilon = x - H$ of
+Equation~\eqref{eq:bg-virtual}, \eqref{eq:sol-paper} becomes
+\begin{equation}
+    u \;=\; M^{-1}\Big[\,G\,v^{r}
+      \;-\;\gamma\big(L\,\varepsilon + G(\varepsilon - \xi^{r})\big)\Big].
+    \label{eq:sol-law}
+\end{equation}
+This is the form the program evaluates, because it computes all three
+commands in one step instead of looping over the drones. The sum over
+neighbours has become the Laplacian $L = D - A$, the two gains $k_{ij}$ and
+$\alpha_i$ have been set to the single value $\gamma$, and the division by
+the number of information sources has become the matrix $M$.
+
+It is worth pausing on how \eqref{eq:sol-law} differs from the basic form
+\eqref{eq:bg-leader-law} given in Section~\ref{sec:bg-leader}, since the two
+look alike. There are exactly two differences, both announced there. The law
+acts on $\varepsilon = x - H$ instead of on $x$, which is what makes the
+drones settle into a triangle rather than all on the same point. And the
+term $G\,v^{r}$ has been added, which is the reference velocity handed to
+the leader directly; it is the matrix form of the $\dot\xi^{r}$ that already
+appears in \eqref{eq:bg-single-law}. Nothing else changes.
+
+The inverse $M^{-1}$ is not decoration. Written out drone by drone, the
+command of one drone can appear inside the equation of another, so the
+commands cannot simply be computed one at a time. The implementation builds
+the right-hand side and solves $M\,u = \text{rhs}$ for all three drones at
+once.
+
+\paragraph{Where each term is in the code.} Table~\ref{tab:map-single} maps
+the three terms of \eqref{eq:sol-paper} onto the variables of the program
+and onto the notation of the paper, so that the implementation can be
+checked against the source it came from.
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabular}{lll}
+\toprule
+term & in the code & in \citeonline{ren2007multivehicle} \\
+\midrule
+velocity feedforward & \texttt{G @ tile(v\_ref)}
+                     & $g_{i(n+1)} f(t,\xi^{r})$ \\
+consensus            & \texttt{L @ E}, with \texttt{L = D - A}
+                     & $\sum_j g_{ij} k_{ij}(\xi_i-\xi_j)$ \\
+tracking the reference & \texttt{G @ (E - tile(x\_ref))}
+                     & $g_{i(n+1)} \alpha_i(\xi_i-\xi^{r})$ \\
+gains                & \texttt{gamma}
+                     & $k_{ij}$, $\alpha_i$ \\
+normalisation        & \texttt{solve(M, rhs)}, \texttt{M = D + G}
+                     & $1/(|N_i| + g_{i(n+1)})$ \\
+formation offsets    & \texttt{E = q - H}
+                     & --- (added in \citeonline{ren2008distributed}) \\
+\bottomrule
+\end{tabular}
+\caption{The first-order law: each term of Equation~\eqref{eq:sol-paper} as
+it appears in the program and in the paper. \texttt{E} is the virtual state,
+\texttt{q} the measured positions and \texttt{tile} repeats the reference
+once per drone.}
+\label{tab:map-single}
+\end{table}
+
+For the graph \eqref{eq:sol-matrices} this expands to three lines, which is
+what the implementation evaluates:
+\begin{align}
+    u_0 &= v^{r} - \gamma\,(\varepsilon_0 - \xi^{r}) &&\text{leader}\\
+    u_1 &= -\gamma\,(\varepsilon_1 - \varepsilon_0) &&\text{follower}\\
+    u_2 &= -\gamma\,(\varepsilon_2 - \varepsilon_0) &&\text{follower}
+    \label{eq:sol-expanded}
+\end{align}
+Only the leader sees the reference. The followers see only the leader.
+
+The term $G\,v^{r}$ is the feedforward of the reference velocity carried by
+Equation~\eqref{eq:bg-single-law}, and it is enabled in the implementation.
+Its role follows from Equation~\eqref{eq:bg-residual}: it supplies the
+velocity the leader needs in order to move with the reference, without
+requiring an error to generate that velocity first. The residual of the
+leader is therefore removed at the source instead of being traded against
+the gain. The followers keep a residual of their own, since they have no
+access to $v^{r}$ and reach the reference only through the leader.
+
+\paragraph{Why there is no integral or derivative term.}
+Equation~\eqref{eq:sol-law} is proportional only, with the feedforward on
+top. A full PID controller was considered and left out for two reasons.
+
+An integral term would remove any error that remains once the group has
+settled. But the feedforward already does that job for the leader, and an
+integrator on top of it adds a quantity that keeps accumulating while the
+group manoeuvres and then has to unwind, which makes the formation
+overshoot.
+
+A derivative term does not do what one would expect here. A derivative acts
+on how fast the state is changing, but for a single integrator that rate is
+the command itself, as Equation~\eqref{eq:bg-single} says. The command would
+then depend on itself, and the result is that the derivative gain simply
+weakens the proportional action instead of damping it. Real damping needs a
+velocity that the law can measure separately from the command, which is
+exactly what the second-order law of Section~\ref{sec:sol-double} has.
+
+\subsection{Second-order control law}
+\label{sec:sol-double}
+
+For the double integrator \eqref{eq:bg-double} the command is an
+acceleration, and the law is presented here in the same three steps.
+
+\paragraph{The law as written in the paper.}
+\citeonline{ren2008double} writes it one agent at a time as
+\begin{equation}
+    u_i \;=\; -\sum_{j} a_{ij}\Big[\,
+    \underbrace{(r_i - r_j)}_{\text{position}}
+    \;+\; \gamma\,\underbrace{(v_i - v_j)}_{\text{velocity}}\,\Big] ,
+    \label{eq:double-paper}
+\end{equation}
+which is Equation~\eqref{eq:bg-double-law}. The first difference is the same
+one the first-order law already had. The second is new: neighbours also
+exchange how fast they are going, and that term is what damps the group.
+
+\paragraph{Choosing the two gains.} Before the law can be written down, the
+two gains $k_p$ and $k_v$ introduced in Section~\ref{sec:bg-orders} have to
+be given values. The first-order law has one gain,
+$\gamma$, while the second-order law has two, $k_p$ and $k_v$. If those two
+were picked freely, a comparison between the laws would be meaningless: a
+difference in the results could just as easily come from one law having been
+given a stronger gain than the other. A rule is needed that says when the
+two settings are equally fast.
+
+Under the first-order law the error dies away as $e^{-\gamma t}$, so
+$\gamma$ \emph{is} the speed of the response: after $1/\gamma$ seconds the
+error has dropped to about a third of its value. The second-order law of
+Equation~\eqref{eq:bg-second-order} dies away at a rate given by the roots
+of
+\begin{equation}
+    s^{2} + k_v\,s + k_p \;=\; 0 .
+    \label{eq:sol-char}
+\end{equation}
+Asking it to die away at the same rate means asking both roots to sit at
+$s=-\gamma$, that is, asking \eqref{eq:sol-char} to be $(s+\gamma)^2 = 0$.
+Expanding that square and comparing it term by term with
+\eqref{eq:sol-char} gives the two gains directly:
+\begin{equation}
+    k_p = \gamma^{2}, \qquad k_v = 2\gamma .
+    \label{eq:sol-matched}
+\end{equation}
+So the rule is simply: place both roots of the second-order law where the
+single root of the first-order law already is. With that choice the same
+$\gamma$ means the same response time in both, which is what makes the
+comparison of Section~\ref{sec:eval-rq3} fair.
+
+This choice also settles the damping for free. Substituting
+\eqref{eq:sol-matched} into the damping ratio \eqref{eq:bg-zeta} gives
+\begin{equation}
+    \zeta \;=\; \frac{k_v}{2\sqrt{k_p}}
+          \;=\; \frac{2\gamma}{2\sqrt{\gamma^{2}}}
+          \;=\; \frac{2\gamma}{2\gamma} \;=\; 1 ,
+    \label{eq:sol-zeta-one}
+\end{equation}
+which is exactly the critical damping described in
+Section~\ref{sec:bg-orders}: the fastest approach that does not overshoot.
+That is why the curves in Figure~\ref{fig:centre-double} settle onto the
+reference without going past it and swinging back. Had $\zeta$ come out
+smaller than $1$, the group would overshoot every corner and oscillate
+around it.
+
+\paragraph{The law in matrix form.} With the gains fixed, the law can be
+written for all three drones at once. The single $\gamma$ of
+\eqref{eq:double-paper} is replaced by the pair $k_p$ and $k_v$, and the
+same pinning term as in the first-order case is added so that only the
+leader is coupled to the reference:
+\begin{equation}
+    u \;=\; M^{-1}\Big[
+      -k_p\big(L\,\varepsilon + G(\varepsilon-\xi^{r})\big)
+      -k_v\big(L\,\dot x + G(\dot x-v^{r})\big)\Big].
+    \label{eq:double-law}
+\end{equation}
+The first bracket is the spring, pulling each drone towards where it should
+be. The second is the damper, resisting differences in velocity between a
+drone and the neighbours it listens to.
+
+\paragraph{Where each term is in the code.}
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabular}{lll}
+\toprule
+term & in the code & in \citeonline{ren2008double} \\
+\midrule
+position (spring) & \texttt{spring = L @ E + G @ (E - tile(x\_ref))}
+                  & $\sum_j a_{ij}(r_i-r_j)$ \\
+velocity (damper) & \texttt{damper = L @ v + G @ (v - tile(v\_ref))}
+                  & $\gamma \sum_j a_{ij}(v_i-v_j)$ \\
+gains             & \texttt{kp}, \texttt{kv = 2*sqrt(kp)}
+                  & $\gamma$ \\
+normalisation     & \texttt{solve(M, -kp*spring - kv*damper)}
+                  & --- \\
+velocity state    & \texttt{self.vel += a * dt}
+                  & $\dot r_i = v_i$ \\
+\bottomrule
+\end{tabular}
+\caption{The second-order law: each term of Equation~\eqref{eq:double-law}
+as it appears in the program and in the paper. The last line is the extra
+integration that makes the vehicle a double integrator rather than a single
+one.}
+\label{tab:map-double}
+\end{table}
+
+The important difference between the two laws is the damper. A follower now
+matches the \emph{velocity} of the leader, not only its position, and that
+is the mechanism behind the result of Section~\ref{sec:eval-rq3}.
+
+
+\subsection{Obstacle avoidance}
+\label{sec:sol-avoid}
+
+The cage can contain obstacles, and the drones have to fly around them. The
+usual way to do this is to add a second controller that pushes a drone away
+from whatever is near it, and to add its output to the output of the
+formation controller. That means two controllers pulling on the same drone
+at the same time, and they can work against each other.
+
+The approach taken here is different, and it was the one suggested by the
+supervisor of this internship. Instead of adding anything to the
+\emph{output} of the law, the obstacle moves the \emph{formation slot}: the
+place where the drone is supposed to be is displaced away from the obstacle,
+and the consensus law then simply does what it always does, which is take
+each drone to its slot. The formation offsets become
+\begin{equation}
+    H_{\text{total}} \;=\; H \;+\; \Delta H,
+    \label{eq:sol-htotal}
+\end{equation}
+where $H$ is the fixed triangle of Equation~\eqref{eq:sol-H} and $\Delta H$ is
+the displacement caused by whatever is close by; it is called \texttt{H2} in
+the implementation. Everything downstream is
+unchanged: the virtual state is now $\varepsilon = x - (H + \Delta H)$ and both
+control laws are used exactly as written. No extra control term and no extra
+function are needed.
+
+\paragraph{Where the obstacle information comes from.} Before the rule
+itself, one thing has to be stated plainly, because the word
+\emph{detection} used below invites the wrong assumption: \textbf{no
+perception is involved}. The drones carry no camera, no range finder and no
+obstacle sensor of any kind.
+
+The positions of the obstacles are known in advance and written into the
+configuration as fixed world coordinates. The positions of the drones come
+from the motion-capture system in flight, or from the simulator. The
+distance between the two is then obtained by subtraction. What is called the
+\emph{detection radius} $r_{\det}$ is therefore not a sensing range but a
+software threshold --- a value below which the rule starts acting on an
+obstacle it already knew about.
+
+This matters for what the results can claim, and it is picked up again in
+Section~\ref{sec:disc-limits}. It is worth noting, though, that only the
+\emph{input} would change if a real sensor were added: the list would be
+filled at each step instead of being constant, and the positions would
+arrive with noise and delay. Everything downstream --- the displacement, the
+virtual state, the control law --- would be untouched.
+
+\paragraph{The rule.} Each drone builds one single list of things to avoid,
+containing the obstacles \emph{and} the other drones, and reacts only to the
+nearest item in that list, and only if it is closer than $r_{\det}$.
+The displacement is
+\begin{equation}
+    \Delta h_i \;=\; \delta\, s(d)\,\big(\hat n + k_t\,\hat n^{\perp}\big),
+    \qquad
+    s(d) = \frac{e^{-d}-e^{-r_{\det}}}{1-e^{-r_{\det}}},
+    \label{eq:sol-h2}
+\end{equation}
+Here $d$ is the distance to the surface of the nearest item, $\hat n$ points
+away from it and $\hat n^{\perp}$ is $\hat n$ turned by $90^{\circ}$. The
+sideways part $k_t\hat n^{\perp}$ makes the slot slide \emph{around} the
+obstacle instead of only backing away from it, which is what stops a drone
+approaching head-on from simply stalling in front of it.
+
+The function $s(d)$ deserves a word on its origin, since it is a
+construction rather than a result taken from the literature. The idea it
+implements --- a repulsion that grows as an obstacle is approached and
+vanishes beyond a detection radius --- is the classical artificial potential
+field of \citeonline{khatib1986realtime}. The particular expression above is
+obtained by taking a decreasing function $f$ and rescaling it so that the
+two endpoints are exact,
+\begin{equation}
+    s(d) \;=\; \frac{f(d) - f(r_{\det})}{f(0) - f(r_{\det})} ,
+    \label{eq:sol-strength-recipe}
+\end{equation}
+which gives $s(0)=1$ and $s(r_{\det})=0$ for any such $f$. Choosing
+$f(d)=e^{-d}$ yields \eqref{eq:sol-h2}. Other choices --- $1/(1+d)$, or a
+quadratic --- would meet the same two conditions and differ only in how
+sharply the strength rises in between; the exponential was preferred for
+being smooth and easy to differentiate.
+
+To be explicit about what is borrowed and what is not: only the idea is
+taken from the literature. The rescaling in
+\eqref{eq:sol-strength-recipe} is elementary arithmetic rather than a cited
+procedure, and the choice of $f$ is ours. What is worth defending is not the
+formula but the two conditions it was built to satisfy, and in particular
+the second one: making $s$ reach \emph{exactly} zero at the edge of the
+shell, rather than merely becoming small, is what prevents the slot from
+jumping the instant an obstacle comes into range.
+
+Three constants appear in \eqref{eq:sol-h2}, and it is worth separating what
+they are from what the equation produces. They are fixed settings, chosen
+once and never changed during a flight:
+\begin{itemize}
+    \item $r_{\det}=0.60$~m --- how close something has to be before the
+          drone reacts to it at all;
+    \item $\delta=0.30$~m --- how far the slot is pushed \emph{straight
+          away} from the obstacle at most, which happens only on contact;
+    \item $k_t=0.8$ --- how much sideways movement is added on top of that.
+\end{itemize}
+The obstacles themselves have a radius of $0.15$~m.
+
+Two remarks on these values. First, $\delta$ is not the largest displacement
+the slot undergoes: since $\hat n$ and $\hat n^{\perp}$ are perpendicular
+unit vectors, the bracket in \eqref{eq:sol-h2} has length
+$\sqrt{1+k_t^{2}}$, so on contact the slot actually moves
+$\delta\sqrt{1+k_t^{2}} = 0.30 \times 1.28 = 0.384$~m, at an angle
+$\arctan k_t = 39^{\circ}$ away from the straight-back direction. Second,
+$k_t$ was tuned rather than derived. Its two extremes both fail: at
+$k_t=0$ a drone approaching head-on has its slot pushed straight backwards
+and stalls in front of the obstacle without ever going around it, while a
+large $k_t$ slides the slot around without gaining much clearance. The value
+used sits on the side of backing away.
+
+What changes from one instant to the next is the strength $s(d)$, and that
+is what decides whether any avoidance happens. It equals $1$ on contact and
+falls to exactly $0$ at the edge of the detection shell, so it is zero
+whenever the nearest item is further away than $r_{\det}$. Since $\delta$
+and $k_t$ both \emph{multiply} $s(d)$ in \eqref{eq:sol-h2}, a strength of
+zero gives $\Delta h_i = 0$ no matter what those two constants are set to.
+
+So the settings always have values, and the displacement is still zero when
+nothing is close: with an empty cage $\Delta H = 0$ throughout and the
+formation is exactly the triangle $H$, as if the avoidance layer were not
+there. Making $s$ reach exactly zero at the edge of the shell, rather than
+merely becoming small, is deliberate: it means the slot does not jump the
+instant an obstacle comes into range.
+
+\subsection{Algorithm}
+\label{sec:sol-algorithm}
+
+\begin{algorithm}[H]
+\SetAlgoLined
+\KwIn{time $t$, measured positions $x_1..x_N$}
+\KwOut{commands $u_1..u_N$}
+\eIf{$t < t_{\mathrm{takeoff}}$}{
+  $u_i \leftarrow (0,0,\gamma(z_{\mathrm{alt}}-z_i))$ \tcp*{climb only}
+}{
+  $\xi^{r}, v^{r} \leftarrow \mathrm{reference}(t-t_{\mathrm{takeoff}})$\;
+  \ForEach{drone $i$}{
+    $j \leftarrow$ nearest obstacle or other drone to $i$\;
+    \lIf{$d_{ij} < r_{\det}$}{$\Delta h_i \leftarrow$ Eq.~\eqref{eq:sol-h2}}
+    \lElse{$\Delta h_i \leftarrow 0$}
+  }
+  $\varepsilon \leftarrow x - (H + \Delta H)$\;
+  $u \leftarrow$ Eq.~\eqref{eq:sol-law} or Eq.~\eqref{eq:double-law}\;
+}
+\Return{$u$}
+\caption{One control step. The two laws differ only in the line that
+evaluates $u$. In an empty cage the avoidance loop leaves $\Delta H=0$ and the
+step reduces to $\varepsilon = x - H$.}
+\label{alg:control}
+\end{algorithm}
+
+\subsection{Reference trajectories}
+\label{sec:sol-trajectories}
+
+One mission is used, the \emph{stepped square}. The reference does not
+travel along the sides of the square. It is placed at one corner, stays
+there for $12$~s, and is then moved straight to the next corner. Over one
+lap it takes only four values, the four corners of a square of side
+$0.70$~m, and the leader is never given any position in between.
+
+The choice is deliberate, and it was made together with the supervisor of
+this internship. If the reference slid along the sides, the leader would
+only have to keep pace with something already moving beside it. By making
+the reference jump, the group is instead given a target that is suddenly
+$0.70$~m away, and has to cross that distance on its own while holding the
+triangle together. That is the harder and more informative situation, and it
+is also closer to what happens when a real mission asks the group to move to
+a new waypoint.
+
+There was a second reason for preferring a reference that jumps, and it
+looks past the simulation. The intention was to fly the same mission on the
+physical drones afterwards, and to measure how much they \emph{overshoot} on
+arrival --- how far a drone carries past the point it was sent to before
+settling on it. A step is the standard input for that measurement, because
+the target stops moving the instant the command is given: whatever the drone
+does after that is its own doing, and the overshoot can simply be read off
+as the distance it travels beyond the target. A reference that slides along
+the sides would give no such moment, since the drone would never be asked to
+stop anywhere in particular. Designing the simulated mission this way means
+the same trajectory can be flown on the real vehicles without change, and
+the two sets of results compared directly.
+
+The $12$~s wait at each corner exists so that the formation has time to
+arrive and settle before it is asked to move again. Whether that time is
+enough is visible directly in Figure~\ref{fig:centre-single}.
+
+\subsection{Simulation environment}
+\label{sec:sol-platforms}
+
+The commanded velocity is written directly into the joint velocity,
+$\texttt{qvel}=u$ \cite{mujoco2025docs}, with gravity disabled and the
+attitude locked, which makes the simulated vehicle the exact single
+integrator of Section~\ref{sec:bg-mujoco}. The control law and the metrics
+are implemented in Python with NumPy \cite{harris2020numpy}. For the second-order law the command is
+integrated once before being applied, so that the vehicle is an exact double
+integrator under the same scheme.
+
+The simulated arena is a $4\times4\times2$~m cage, reproducing the
+dimensions of the physical volume the algorithm is intended for, so that the
+formation size is set by a realistic constraint rather than chosen freely.
+The vehicle the work is aimed at is the Ryze Tello \cite{ryze2018tello},
+which is what fixes that volume and the speeds that are reasonable inside
+it.
+
+\subsection{Metrics}
+\label{sec:sol-metrics}
+
+Two errors are used, both defined from the \emph{actual} formation centre
+$c=\frac{1}{N}\sum_i x_i$:
+\begin{align}
+    \text{shape error} &= \sqrt{\tfrac{1}{N}\textstyle\sum_i
+        \lVert (x_i - c) - h_i\rVert^2}
+        &&\text{geometry only}
+        \label{eq:sol-shape}\\
+    \text{tracking error} &= \lVert c_{xy} - c^{r}_{xy}\rVert
+        &&\text{does the group follow?}
+        \label{eq:sol-track}
+\end{align}
+They are kept separate because a formation can hold its shape perfectly
+while failing to track, and vice versa. Measuring the shape from the actual
+centre rather than from the commanded one is what makes the two independent:
+a group that is displaced as a whole has a tracking error but no shape
+error.
+
+\paragraph{Why both are norms.} The error between where something is and
+where it should be is a \emph{vector}, and a vector cannot be averaged over
+a run, plotted against time or compared between two controllers. Taking its
+norm turns it into one number per instant, and there are three reasons for
+preferring the norm to any other way of doing that.
+
+It is a distance in metres, so it can be read directly: a tracking error of
+$0.15$~m means the centre of the formation is $15$~cm away from where it was
+asked to be, which needs no further interpretation.
+
+It does not depend on how the axes were chosen. Rotating the cage by
+$45^{\circ}$ would change the error in $x$ and the error in $y$ completely,
+but not the distance between the two points. A measure of performance should
+not depend on which way the $x$ axis happened to be pointed when the
+experiment was set up.
+
+And the components cannot cancel each other. An error of $+0.2$~m in $x$
+together with $-0.2$~m in $y$ would average to zero if the signed components
+were added, while the drone is in fact $0.28$~m away from its target. The
+norm reports $0.28$~m.
+
+The shape error \eqref{eq:sol-shape} applies this twice. Inside the norm,
+$(x_i - c) - h_i$ is how far drone $i$ is from its own place in the
+triangle, measured from the actual centre of the group. The square root of
+the mean of those squared distances then combines the three drones into a
+single figure, in the same way an average does but giving more weight to one
+badly placed drone than a plain average would.
+
+The tracking error \eqref{eq:sol-track} uses only the horizontal components
+$c_{xy}$. The altitude is reached during the climb and then held constant
+for the rest of the run, so including it would only dilute the measure with
+an axis on which nothing is being asked of the controller.
+

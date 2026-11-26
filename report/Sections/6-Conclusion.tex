@@ -1,0 +1,45 @@
+% =====================================================================
+%  6. CONCLUSION
+% =====================================================================
+\section{Conclusion}
+\label{sec:conclusion}
+
+This report implemented the leader--follower consensus law of
+\citeonline{ren2007multivehicle} for a team of three quadrotors, in a
+first-order and a second-order version, and tested both in the MuJoCo
+simulator. The formation is written as a set of fixed offsets that are
+subtracted from the measured positions, which turns keeping the formation
+into an ordinary consensus problem and lets the same law serve both
+versions without modification. Only the leader receives the reference
+trajectory; the followers reach it through the leader alone.
+
+In simulation the method does what it is supposed to do. The three drones
+start scattered on the floor, build the triangle by themselves within a few
+seconds, and hold it for the rest of the mission while the reference jumps
+from corner to corner of a square. With a fixed reference the error is zero
+and the drones sit exactly at the commanded spacing.
+
+Two results came out of the measurements. The control gain shrinks both
+errors together, halving each one every time it is doubled, so the law sets
+no ceiling of its own --- but the vehicle does, since the peak speed doubles
+with the gain and becomes unflyable long before the errors stop improving.
+The two formulations are each better at one thing: the first-order law
+arrives closer, while the second-order law holds the formation about twice
+as tightly and squeezes it less, so neither is simply preferable.
+
+Obstacles were then added to the cage. Rather than adding a second
+controller that pushes the drones away, the obstacle displaces the formation
+slot itself, so the same consensus law carries the group around it. In
+simulation the formation deforms to let the drones past and rebuilds itself
+afterwards, and the cost falls almost entirely on the shape of the triangle
+rather than on the trajectory. The margins, however, are small: the first-order law
+passes within about a centimetre of an obstacle and the second-order law
+does not clear it at all --- not because the rule computed the wrong deviation, but because an
+inertial drone reaches its displaced slot too late. Sizing the avoidance
+against that lag is a question left open.
+
+The main limitation is that the simulated drone is a point that follows the
+commanded velocity exactly. That is what makes the results attributable to
+the control law, but it also means they describe an ideal vehicle. Giving
+the simulated drone the real dynamics of the Tello, and then repeating these
+missions on the physical drones, is the natural continuation of this work.

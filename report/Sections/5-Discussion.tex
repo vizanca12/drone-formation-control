@@ -1,0 +1,125 @@
+% =====================================================================
+%  5. DISCUSSION
+% =====================================================================
+\section{Discussion}
+\label{sec:discussion}
+
+\subsection{What the results say}
+\label{sec:disc-interp}
+
+The main practical outcome is that the consensus law works as intended in
+simulation. Starting from scattered positions on the floor, the three drones
+build the triangle by themselves, keep it while the group moves, and arrive
+at each corner before the reference asks them to move again. Nothing in the
+law needs to know the whole mission: only the leader is given the reference,
+and the two followers reach it through the leader.
+
+Beyond that, two observations are worth keeping.
+
+The first concerns the gain. Left to itself the law places no ceiling on it:
+both errors are halved every time the gain is doubled, over the whole range
+tested, and there is no value at which raising it stops helping. What stops
+it is the vehicle. The peak speed doubles alongside the gain and reaches
+$9$~m/s at $\gamma=8$, which no small drone can fly, so in practice the gain
+is chosen by what the hardware tolerates rather than by what the law allows.
+
+The second observation is that the two laws are each better at one thing,
+which only appears because the two errors are reported separately. The
+first-order law arrives closer; the second-order law holds the triangle
+about twice as tightly and squeezes it less. Reporting a single combined
+number would have hidden the trade-off entirely and made one of them look
+simply better than the other.
+
+\subsection{Why the two laws differ}
+\label{sec:disc-orders}
+
+Under the first-order law a follower only receives the position of the
+leader. It can therefore only react once the leader has already moved away,
+which means it is always slightly behind while the group is crossing a step.
+Under the second-order law the follower also receives how fast the leader is
+going, so it can start moving at the same moment. That is the reason the
+triangle stays tighter, and it is visible in the minimum separation as well:
+the second-order formation squeezes to $0.621$~m against a commanded
+$0.700$~m, while the first-order one squeezes to $0.518$~m.
+
+What buys that steadiness also costs it in arrival time. Because its command
+is an acceleration, a second-order drone has to build up speed before it
+moves and shed it again before it stops, so it never exceeds $0.55$~m/s on
+this mission while the first-order law reaches $1.13$~m/s. The two results
+have a single cause: the group is slower to arrive precisely because nobody
+in it changes speed abruptly.
+
+The second-order law is not free, though. It needs a velocity from each
+neighbour where the first-order law needed only a position, so there is more
+information to exchange, and it introduces a second gain that has to be
+chosen correctly or the formation oscillates. What those costs bought here
+was a tighter formation, not a faster one.
+
+\subsection{Limitations}
+\label{sec:disc-limits}
+
+The most important limitation, and the one that was raised in discussion
+with the supervisor, is the model of the drone itself. In the simulation
+each drone is a point that moves at exactly the velocity it is given:
+gravity is switched off, the orientation is locked, and the rotors that
+exist in the model are never used. This was a deliberate choice, because it
+is the model the consensus theory is written for, and it means anything
+measured here comes from the control law and not from an unmodelled motor.
+
+The cost of that choice is that the simulation cannot say anything about
+behaviour that depends on the attitude of the drone. A real quadrotor moves
+sideways by tilting, so its horizontal velocity is produced by its attitude
+loop and does not appear the instant it is commanded. Everything reported
+here should be read as the behaviour of the control law on an ideal vehicle.
+
+A natural next step, discussed as a possible continuation, would be to give
+the simulated drone the actual dynamics of the Tello rather than treating it
+as a point mass, and to see how much of the behaviour survives. That was not
+the question this work set out to answer, but it is the obvious way to make
+the simulation more predictive.
+
+Two further limits are worth stating. The team has three drones and a fixed
+network, so nothing here says how the method behaves with more drones or if
+a link is lost.
+
+And the obstacle results of Section~\ref{sec:eval-obstacles} are
+preliminary in two distinct ways.
+
+The first is perception, or rather its absence. The obstacles are known in
+advance: their positions are constants in the configuration, and the drones
+carry no sensor that could find them. What the avoidance layer demonstrates
+is therefore that \emph{displacing the formation slot is a workable way to
+act on an obstacle}, not that the group could cope with one it had to
+discover. A real deployment would need the list to be filled by a sensor,
+with the noise, the delay and the limited field of view that come with it.
+
+The second is coverage. Two static obstacles were placed beside the path,
+which is enough to show the mechanism works, but it is not a test in a
+cluttered space, and nothing was tried with obstacles that move. The avoidance
+settings were left at values that turn out to be too small for either law:
+the first-order one passes within little more than a centimetre of an
+obstacle and the second-order one does not clear it at all. That is not
+because the rule computes the wrong deviation, but because a drone needs
+time to reach its displaced slot, and the settings do not allow for it.
+Sizing them against that lag is unfinished work rather than a result.
+
+\subsection{Future work}
+\label{sec:disc-future}
+
+Four directions follow directly from the limitations above.
+
+The first is to replace the point-mass drone with a model that includes the
+attitude dynamics, so that the simulation reproduces the delay a real drone
+has between receiving a command and reaching the commanded velocity.
+
+The second is to size the avoidance settings against that delay, and to test
+the layer in a space with more obstacles than the two used here.
+
+The third is to put communication delay back into the loop. It was studied
+earlier in this work and left out of these experiments on purpose, but a
+real radio link has it, and it acts on the same quantity the avoidance
+depends on: how quickly a drone can reach the place it is told to go.
+
+The fourth is to fly the same missions on the real drones and compare the
+result against these simulations, which is the comparison this simulation
+work was built to support.

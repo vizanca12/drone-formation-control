@@ -1,0 +1,124 @@
+% =====================================================================
+%  1. INTRODUCTION
+% =====================================================================
+\section{Introduction}
+\label{sec:introduction}
+
+\subsection{Problem}
+\label{sec:problem-statement}
+
+A team of drones flying in formation can cover more ground, carry more and
+tolerate the loss of one vehicle better than a single drone
+\cite{ren2008distributed,olfatisaber2007consensus}. The usual way to
+coordinate such a team is a \emph{consensus} law: each vehicle decides its
+own motion from the states of a few neighbours, rather than from a central
+computer commanding everyone \cite{olfatisaber2004consensus}. When the group
+must also follow a prescribed trajectory and only one vehicle knows it, the
+scheme is called \emph{leader--follower} consensus
+\cite{ren2007multivehicle}.
+
+The theory shows that such a law converges, and under what conditions on the
+communication network. It says much less about the questions that come up
+when one actually builds it. Once the drones have settled, how much error is
+left, and what decides it? The same problem can be written with the command
+being a velocity or an acceleration --- does that choice matter in practice,
+and how would one tell? And how well does a formation survive being asked to
+move somewhere new?
+
+These are questions about design rather than about stability, and they are
+what this report is about.
+
+A fourth question is added at the end. A formation that can only fly in an
+empty room is of little use, so the group is also asked to pass two
+obstacles. The interest is less in whether it succeeds than in \emph{how}
+the avoidance is built: instead of a second controller pushing the drones
+away, the obstacle moves the place where each drone is supposed to be, and
+the same consensus law does the rest.
+
+\subsection{Objective}
+\label{sec:hypothesis}
+
+This work sits inside a larger effort. The research group hosting this
+internship is developing its own control law for drone swarms, and before
+that law can be assessed there has to be something to assess it against.
+The task given here was to take the classical consensus laws from the
+literature, implement them, and characterise how a small group of drones
+actually behaves under them --- so that the group's own law can later be
+compared against a baseline that was measured rather than assumed. This
+report is that baseline; the law being developed by the group is outside
+its scope and is not discussed.
+
+The starting idea is that a formation controller cannot be judged by a
+single number. Flying in formation means doing two things at once: holding
+the shape of the group, and getting the group where it was asked to go. A
+controller can be good at one and poor at the other, so the two have to be
+measured separately. A baseline reported as one figure would be of little
+use for comparison, since it would hide which of the two objectives a new
+law improves.
+
+The objective is therefore to build the leader--follower law in both
+versions, to run them on the same mission in simulation, and to measure the
+two objectives separately --- so that the comparison between the two
+versions, and the effect of the control gain, can be seen rather than
+assumed. That objective is made concrete by three research questions:
+
+\begin{description}
+    \item[\textbf{RQ1}] On a reference that moves in steps, how do the shape
+    error and the tracking error behave, and how does the control gain
+    $\gamma$ govern each of them?
+
+    \item[\textbf{RQ2}] Under matched gains and the same mission, how do the
+    first-order and the second-order formulations compare, and is either of
+    them better on both objectives at once?
+
+    \item[\textbf{RQ3}] Can obstacle avoidance be obtained by displacing the
+    formation offsets, so that the same consensus law carries the group
+    around an obstacle without a second controller?
+\end{description}
+
+Section~\ref{sec:evaluation} answers them in that order.
+
+\subsection{Related work}
+\label{sec:related-brief}
+
+The consensus problem was formalised by \citeonline{olfatisaber2004consensus}
+and surveyed by \citeonline{olfatisaber2007consensus}. The leader--follower
+protocol with a time-varying reference used here is due to
+\citeonline{ren2007multivehicle}, its second-order counterpart to
+\citeonline{ren2008double}, and the displacement-based encoding of a
+formation to \citeonline{ren2008distributed}.
+\citeonline{amirkhani2022consensus} survey the extensions --- sampled data,
+finite time, disturbance rejection --- which the present work does not
+cover. Quadrotor simulation environments of the kind used here are discussed
+by \citeonline{panerati2021learning}.
+
+That literature is concerned mainly with proving convergence and with
+extending the class of systems for which it can be proved. The contribution
+of this report is narrower and empirical: to measure, on a common
+implementation and a common set of missions, how the design parameters
+govern the two objectives of formation flight, and to report the two
+separately.
+
+\subsection{Scope}
+\label{sec:scope}
+
+All results reported here are obtained in simulation. The vehicles are
+modelled as point masses executing the commanded velocity exactly, which is
+the model the consensus theory is written for; the consequences of that
+choice are examined in Section~\ref{sec:disc-limits}.
+
+Communication delay was studied in an earlier stage of this work but is
+deliberately absent from everything reported here, so that it does not
+confound the comparisons. Adding it back is one of the directions listed in
+Section~\ref{sec:disc-future}.
+
+\subsection{Report outline}
+\label{sec:outline}
+
+Section~\ref{sec:background} gives the background needed to follow the
+solution. Section~\ref{sec:solution} describes the control law in both
+orders and the simulation environment.
+Section~\ref{sec:evaluation} reports the experiments and answers the
+questions of Section~\ref{sec:problem-statement}.
+Section~\ref{sec:discussion} discusses the results and
+Section~\ref{sec:conclusion} concludes.

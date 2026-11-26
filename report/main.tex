@@ -1,0 +1,195 @@
+\documentclass[twoside, 12pt]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{abstract,lipsum}
+% The LAST language listed is the main one. With french as main language,
+% babel applies French typography and inserts a thin space before : ; ! ?
+% which is wrong for a report written in English.
+\usepackage[french,english]{babel}
+\usepackage{geometry}
+ \geometry{
+ a4paper,
+ total={160mm,247mm},
+ left=30mm,
+ top=30mm,
+ asymmetric
+ }
+\usepackage{graphicx}
+\usepackage{eso-pic}
+\usepackage{xcolor}
+\usepackage{ragged2e}
+\usepackage{fancyhdr}
+\usepackage[nottoc, notlof, notlot,numbib]{tocbibind}
+\usepackage{caption}
+\usepackage{subcaption}
+\usepackage{hyperref}
+\usepackage{booktabs}
+\usepackage{amsmath}
+\usepackage[]{algorithm2e}
+\usepackage{amssymb}
+\usepackage{float}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,calc}
+\graphicspath{%
+  {../experiments/report_figures/}%          layout of this repository
+  {../Algoritmos_sem_delay/report_figures/}% layout of the working copy
+}
+
+% The "twoside" option turns on \flushbottom, which stretches the vertical
+% spacing so that every page ends at the same height. On pages where a [H]
+% figure does not fit and the page has to break early, that stretch opens
+% large gaps between paragraphs. \raggedbottom lets those pages simply end
+% short instead, which keeps the spacing inside the text uniform.
+\raggedbottom
+
+\usepackage{listings}
+\lstset { %
+    language=python,
+    basicstyle=\footnotesize,
+}
+
+\usepackage[alf,bibjustif,abnt-etal-cite=3,abnt-etal-list=0,abnt-repeated-author-omit=yes]{abntex2cite}
+\bibliographystyle{abntex2-alf}
+
+\makeatletter
+\renewenvironment{titlepage}
+ {%
+  \if@twocolumn
+    \@restonecoltrue\onecolumn
+  \else
+    \@restonecolfalse\newpage
+  \fi
+  \thispagestyle{plain}%
+ }
+ {%
+  \if@restonecol
+    \twocolumn
+  \else
+    \newpage
+  \fi
+ }
+\makeatother
+
+\providecommand{\keywords}[1]
+{
+  \small
+  \textbf{\textit{Keywords---}} #1
+}
+
+\author{Vinicius}
+\date{2026}
+
+% -----------------------------------------------------------------
+% Headers / footers
+% -----------------------------------------------------------------
+\pagestyle{fancy}
+\setlength{\headheight}{15pt}
+\fancyhf{}
+\fancyhead[CO]{Consensus-Based Control for Close Formation Flight}
+\fancyhead[CE]{\rightmark}
+\cfoot{ENSTA Paris -- Research Internship (PRe) \break \color{red} This work is non confidential}
+\rfoot{\thepage}
+
+\begin{document}
+
+% -------------------------------------------
+% Title Page
+% -------------------------------------------
+\begin{titlepage}
+    \thispagestyle{empty}
+
+    \begin{figure}[h]
+    \centering
+    \begin{minipage}[b]{0.45\textwidth}
+        \raggedright
+        % logo is optional: shows a placeholder box if the file is missing
+        \IfFileExists{logo_ensta_new2.png}
+            {\includegraphics[height=0.45\textwidth]{logo_ensta_new2.png}}
+            {\fbox{\parbox{0.4\textwidth}{\centering\vspace{1cm}ENSTA Paris\vspace{1cm}}}}
+    \end{minipage}
+    \hfill
+    \end{figure}
+
+    \vfill
+
+    \centering{\LARGE \textbf{Research Internship (PRe)}} \\
+    \hfill\\
+    \centering{\large \textbf{Field of Study: Robotics and Autonomous Systems}}\\
+    \centering{\large \textbf{Scholar Year: 2025-2026}} \\
+    \hfill\\
+    \vfill
+    \centering{\huge \textbf{Consensus-Based Control for Close Formation
+    Flight of Multi-Drone Systems  }}
+    \vfill
+     \color{red} \noindent  \fbox{%
+     \parbox{\textwidth}{%
+        \centering{\LARGE \textbf{Confidentiality Notice}}\\
+        \centering{\normalsize Non-confidential and publishable report}
+        }%
+    }
+    \vfill
+    \color{black}
+    \large \textbf{Author: Vinicius Cesar Cavallaro Zancheta \hfill Promotion: 2026}\\
+    \vspace{5mm}
+    \FlushLeft{\normalsize \textbf{ENSTA Paris Tutor: Bruno Monsuez}} \\
+    \normalsize \textbf{Supervisor: Mario Gleirscher}
+
+    \vfill
+    \centering{\normalsize \textbf{Research internship at ENSTA Paris}} \\
+    \vspace{1cm}
+    \centering{\normalsize \textbf{ENSTA Paris}} \\
+    \centering{\normalsize \textbf{828 Boulevard des Maréchaux, 91120 Palaiseau, France}}
+\end{titlepage}
+
+% -------------------------------------------
+% Blank page
+% -------------------------------------------
+\section*{}
+\vfill
+\paragraph{}
+\begin{center}
+    This page was intentionally left blank.
+\end{center}
+\vfill
+
+% -------------------------------------------
+% Confidentiality Notice
+% -------------------------------------------
+\newpage
+\section*{Confidentiality Notice}
+\vfill
+\paragraph{}
+This present document is not confidential. It can be communicated outside in paper format
+or distributed in electronic format.
+\vfill
+
+% -------------------------------------------------------------------
+% Writing part
+% -------------------------------------------------------------------
+\include{Sections/0.2-Acknowledgments}
+\include{Sections/0.1-Abstracts}
+
+\newpage
+\tableofcontents
+
+\newpage
+\listoffigures
+
+\fancyhead[CE]{\leftmark}
+\include{Sections/1-Introduction}
+\include{Sections/2-Literature_Review}
+\include{Sections/3-Methodology}
+\include{Sections/4-Results}
+\include{Sections/5-Discussion}
+\include{Sections/6-Conclusion}
+
+{
+% \clearpage, not \cleardoublepage: the latter forces the bibliography onto
+% an odd page and inserts an empty one when it is already odd.
+\clearpage
+\phantomsection
+\addcontentsline{toc}{section}{References}
+\bibliography{bib}
+}
+
+\end{document}
